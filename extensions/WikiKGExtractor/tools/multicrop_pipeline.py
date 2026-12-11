@@ -597,9 +597,9 @@ def write_hitl_guide(
         "2. Set `review_decision` on every row to `APPROVE`, `REJECT`, or `EDIT` (with updated `target_or_value` and a short `reviewer_note` when rejecting or editing). Leave zero `PENDING` rows.",
         "3. Save the CSV and run finalize:",
         "```sh",
-        "python3 -B ~/.local/share/opencode/worktree/88b80c/wikicrop-engineering-20261017/extensions/WikiKGExtractor/tools/multicrop_pipeline.py finalize \\",
-        "  --review-csv /Users/nguyenhuyvu/Study/Thesis/wave1-multicrop/hitl-review-packet/option_a_hitl_review.csv \\",
-        "  --staged-dir /Users/nguyenhuyvu/Study/Thesis/wave1-multicrop \\",
+        "python3 -B extensions/WikiKGExtractor/tools/multicrop_pipeline.py finalize \\",
+        "  --review-csv <path/to/option_a_hitl_review.csv> \\",
+        "  --staged-dir <path/to/staged-dir> \\",
         "  --reviewer \"Nguyễn Huy Vũ\"",
         "```",
     ])
@@ -690,7 +690,7 @@ def cmd_extract(args: argparse.Namespace) -> int:
 2. Load `reviewed_option_a_multicrop_import.cypher` into `wikicrop-full`'s persistent Neo4j container (`wikicrop-full-graph-1` using volume `wikicrop-full_graph`):
    ```sh
    docker compose -p wikicrop-full -f deploy/compose.yml -f deploy/compose.full.yml exec -T graph \\
-     cypher-shell -u neo4j -p "$NEO4J_PASSWORD" --file - < /Users/nguyenhuyvu/Study/Thesis/wave1-multicrop/neo4j/reviewed_option_a_multicrop_import.cypher
+     cypher-shell -u neo4j -p "$NEO4J_PASSWORD" --file - < /path/to/reviewed_option_a_multicrop_import.cypher
    ```
 """
     (neo4j_dir / "README.md").write_text(readme_text, encoding="utf-8")

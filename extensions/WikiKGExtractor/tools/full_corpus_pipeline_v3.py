@@ -31,12 +31,10 @@ import jsonschema
 EXTENSION_ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_V3_PATH = EXTENSION_ROOT / "schema" / "candidate-claims.v3.schema.json"
 DEFAULT_LUA_BUILDER = Path(
-    os.path.expanduser(
-        "~/Study/Thesis/deliverables/2026-12-03-kg-build-and-lua-neo4j/scripts/build_lua_neo4j.py"
-    )
+    os.environ.get("WIKIKG_LUA_BUILDER", str(EXTENSION_ROOT / "tools" / "build_lua_neo4j.py"))
 )
 DEFAULT_CORPUS_DIR = Path(
-    os.path.expanduser("~/Study/Thesis/canonical-state/corpus-2.5.0/batches")
+    os.environ.get("WIKIKG_CORPUS_DIR", str(EXTENSION_ROOT / "data" / "corpus-batches"))
 )
 
 HELDOUT_PAGE_IDS = frozenset({200, 209, 214, 260, 284, 287, 289, 292, 303, 318})

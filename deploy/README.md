@@ -1,4 +1,27 @@
-# Week-11 deploy skeleton
+# WikiCrop Full-Corpus KG & GraphRAG Local Stack (`deploy/`)
+
+This directory deploys the 4-service thesis stack (`wiki` MediaWiki 1.43.1 on `127.0.0.1:8092`, `db` MariaDB 10.11, `graph` Neo4j, and `assistant` FastAPI GraphRAG + Gemini reranker). Requires Docker Engine + Docker Compose v2.24+.
+
+## Quick start (Full-Corpus stack on port `8092`)
+
+```bash
+cd deploy
+cp .env.example .env
+# Fill MariaDB/Neo4j passwords and GEMINI_API_KEY in .env
+mkdir -p private/full-images private/full-cache private/exports
+cp wiki/LocalSettings.php.template private/LocalSettings.full.php
+
+# Build the base MediaWiki image required by wiki/Dockerfile.full, then launch all 4 services
+docker build -f wiki/Dockerfile -t wikicrop-week11-wiki:latest ..
+docker compose -p wikicrop-full -f compose.yml -f compose.full.yml --env-file .env up -d --build
+docker compose -p wikicrop-full -f compose.yml -f compose.full.yml --env-file .env ps
+```
+
+Then import the private WikiCrop SQL snapshot (`mediawiki_20261027.sql`) into `db`, run `php maintenance/run.php update --quick` on `wiki`, and load the reviewed Cypher export (`reviewed_full_corpus_wikicrop_full_import.cypher`, delivered outside public GitHub) into `graph` via `cypher-shell`. Access the wiki at `http://127.0.0.1:8092/w/index.php/Main_Page`.
+
+---
+
+## Earlier Week-11 base deploy reference (`compose.yml`, port `8080`)
 
 This is the D2 local stack for the week-11 defense core.
 It runs MediaWiki 1.43.1, MariaDB 10.11, and Neo4j on localhost.

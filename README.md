@@ -1,15 +1,27 @@
-# WIKICROP - Hệ thống Wiki Nông Nghiệp
-**Wikicrop** là hệ thống quản lý tri thức nông nghiệp được xây dựng trên nền tảng MediaWiki, tích hợp các công nghệ Nông nghiệp 4.0.
+# WIKICROP - Đồ thị tri thức nông nghiệp & Hỏi đáp GraphRAG trên MediaWiki
 
-## Reviewed knowledge-graph tools
+Kho mã nguồn luận văn tốt nghiệp đại học (Ngành Khoa học Máy tính, Trường CNTT&TT – Đại học Cần Thơ): **Xây dựng Đồ thị tri thức nông nghiệp trên nền tảng Bách khoa tri thức mở WikiCrop** (nhánh `feat/wikicrop-kg-full-corpus`).
 
-The reviewed workflow is separate from the legacy installation below.
-The [connected synthetic demonstration](docs/knowledge-graph-connected-demo.md) combines MediaWiki evidence checks, Neo4j and structured questions in an isolated reviewer-only environment.
-It uses invented articles and evidence summaries, not an LLM or the production chatbot backend.
-See the [offline installation guide](docs/knowledge-graph-offline-installation.md) for the separate graph/tools package and the [hardening record](docs/knowledge-graph-engineering-hardening.md) for earlier dated checks.
-Real agricultural review, scientific evaluation and production deployment remain separate gates.
+## Kiến trúc & các thành phần chính (Bản toàn kho 52 cây trồng)
 
-## Hướng dẫn Cài đặt (Installation Guide)
+- `extensions/WikiKGExtractor/`: Tiện ích mở rộng MediaWiki tích hợp khung đồ thị trên bài viết (`ArticleGraphPanel`), trang tra cứu tổng quan (`Special:WikiKGGraph`), hàng đợi kiểm duyệt HITL (`Special:WikiKGReview`), cổng chứng cứ theo phiên bản bài viết (`CurrentEvidenceGate`) và điểm cuối REST `POST /w/rest.php/wikikg/v1/ask`.
+- `extensions/WikiKGExtractor/bin/kg_worker_2_6_0.py` & `tools/full_corpus_pipeline_v3.py`: Bộ trích xuất tất định theo Infobox (`InfoPlant1`, `InfoCropPlant`) và luật tiếng Việt, kèm quy trình kiểm duyệt lô và nạp đồ thị toàn kho Neo4j (806 nút miền, 2.074 quan hệ, 52 cây trồng, 22 họ, 69 loài, 326 giống có trang riêng, 0 nút cô lập).
+- `extensions/WikiChatbot/`: Giao diện trợ lý hỏi đáp tiếng Việt nhúng trực tiếp trong MediaWiki.
+- `deploy/assistant/`: Dịch vụ FastAPI truy vấn Cypher trực tiếp 9 lớp thực thể trên Neo4j, xếp hạng mã chứng cứ JSON bằng Google Gemini API (`gemini-3.5-flash-lite`) có kiểm tra song ánh (`validate_llm_order`) và kết xuất mẫu tất định kèm trích dẫn `?oldid=`.
+- `deploy/compose.yml` & `deploy/compose.full.yml`: Cấu hình Docker Compose triển khai 4 dịch vụ (`wiki` trên cổng `127.0.0.1:8092`, `db` MariaDB 10.11, `graph` Neo4j, `assistant` FastAPI).
+
+Xem hướng dẫn dựng môi trường Docker chi tiết tại [`deploy/README.md`](deploy/README.md) và [`deploy/INSTALL.md`](deploy/INSTALL.md). Bản sao dữ liệu gốc WikiCrop (`mediawiki_20261027.sql`) và tệp Cypher đã kiểm duyệt không đưa công khai lên GitHub mà đi kèm hồ sơ bàn giao luận văn.
+
+## Kiểm thử nhanh (từ thư mục gốc kho mã nguồn)
+
+```bash
+pip install -r deploy/assistant/requirements.txt pytest jsonschema
+pytest extensions/WikiKGExtractor/tests/python/test_kg_worker_2_6_0.py deploy/assistant/tests/test_assistant.py
+```
+
+---
+
+## Tài liệu hướng dẫn gốc (MediaWiki / XAMPP kế thừa từ WikiCrop)
 Do cấu hình bảo mật, file cấu hình gốc không được đưa lên GitHub. Vui lòng làm theo các bước sau để chạy dự án trên máy của bạn (Môi trường khuyến nghị: **XAMPP** trên Windows).
 
 ### Bước 1: Tải mã nguồn (Clone Source)
