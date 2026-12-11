@@ -18,9 +18,14 @@ class GraphDocument {
 	private const MAX_RENDERED_EDGES = 500;
 	private const EDGE_LABELS = [
 		'HAS_VARIETY' => 'Có giống',
+		'CROSSBRED_FROM' => 'Lai tạo từ',
+		'EVOLVED_FROM' => 'Chọn lọc/tiến hóa từ',
+		'BELONGS_TO' => 'Thuộc nhóm',
 		'RESISTANT_TO' => 'Kháng',
 		'SUSCEPTIBLE_TO' => 'Nhiễm',
-		'AFFECTED_BY' => 'Bị gây hại bởi'
+		'AFFECTED_BY' => 'Bị gây hại bởi',
+		'GROWN_IN' => 'Trồng ở',
+		'REQUIRES_TREATMENT' => 'Cần phòng trừ',
 	];
 
 	/**

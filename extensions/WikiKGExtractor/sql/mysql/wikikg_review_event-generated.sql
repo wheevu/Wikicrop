@@ -6,6 +6,7 @@ CREATE TABLE /*_*/wikikg_review_event (
   wikikg_status VARBINARY(8) NOT NULL,
   wikikg_reason BLOB NOT NULL,
   wikikg_timestamp BINARY(14) NOT NULL,
+  wikikg_flags BLOB DEFAULT NULL,
   INDEX wikikg_review_reviewer_timestamp (
     wikikg_reviewer_id, wikikg_timestamp
   ),

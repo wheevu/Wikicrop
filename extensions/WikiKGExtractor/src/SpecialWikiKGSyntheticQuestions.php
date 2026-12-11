@@ -10,8 +10,9 @@ use Title;
 
 /** Reviewer-only server-rendered connected synthetic question demo. */
 class SpecialWikiKGSyntheticQuestions extends SpecialPage {
+	protected const PAGE_NAME = 'WikiKGSyntheticQuestions';
 	public function __construct() {
-		parent::__construct( 'WikiKGSyntheticQuestions', 'wikikgextractor-review' );
+		parent::__construct( static::PAGE_NAME, 'wikikgextractor-review' );
 	}
 
 	public function execute( $subPage ) {
@@ -150,11 +151,35 @@ class SpecialWikiKGSyntheticQuestions extends SpecialPage {
 			}
 			$rows .= Html::rawElement( 'li', [ 'data-wikikg-claim' => $id,
 				...( $branch ? [ 'data-wikikg-branch' => $role ] : [] ) ],
-				Html::element( 'strong', [], $label ) . $this->renderQualifiers( $claim['qualifiers'] ?? [] ) . $evidence );
+				Html::element( 'strong', [], $label ) . $this->renderQualifiers( $claim['qualifiers'] ?? [] )
+				. $evidence . $this->renderSourceDetails( $claim ) );
 		}
 		if ( $rows === '' ) { return ''; }
 		return Html::element( 'h4', [], $this->msg( 'wikikgquestions-role-' . $role )->text() )
 			. Html::rawElement( 'ul', [ 'class' => 'wikikg-question-role wikikg-question-role-' . $role ], $rows );
+	}
+
+	private function renderSourceDetails( array $claim ): string {
+		$fields = '';
+		foreach ( [ 'claim_id', 'snapshot_id', 'snapshot_hash', 'review_version' ] as $key ) {
+			if ( isset( $claim[$key] ) && is_scalar( $claim[$key] ) ) {
+				$fields .= Html::element( 'dt', [], $key ) . Html::element( 'dd', [], (string)$claim[$key] );
+			}
+		}
+		$html = Html::rawElement( 'dl', [], $fields );
+		foreach ( array_slice( $claim['evidence'] ?? [], 0, 10 ) as $source ) {
+			if ( !is_array( $source ) ) { continue; }
+			$fields = '';
+			foreach ( [ 'page_id', 'revision_id', 'content_hash', 'span_hash', 'source_offset_start',
+				'source_offset_end', 'extractor_version' ] as $key ) {
+				if ( isset( $source[$key] ) && is_scalar( $source[$key] ) ) {
+					$fields .= Html::element( 'dt', [], $key ) . Html::element( 'dd', [], (string)$source[$key] );
+				}
+			}
+			if ( $fields !== '' ) { $html .= Html::rawElement( 'dl', [], $fields ); }
+		}
+		return Html::rawElement( 'details', [ 'class' => 'wikikg-question-details' ],
+			Html::element( 'summary', [], $this->msg( 'wikikgquestions-details' )->text() ) . $html );
 	}
 
 	private function sourceLink( array $source ): string {

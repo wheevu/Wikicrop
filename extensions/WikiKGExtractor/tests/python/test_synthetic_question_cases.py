@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import reviewed_query
 
 SCENARIOS = ROOT / "demo" / "synthetic" / "questions" / "scenarios.json"
-REQUEST_SCHEMA = ROOT / "schema" / "reviewed-query.v2.schema.json"
+REQUEST_SCHEMA = ROOT / "schema" / "reviewed-query.v3.schema.json"
 CATALOG_SCHEMA = ROOT / "schema" / "synthetic-questions.v1.schema.json"
 
 

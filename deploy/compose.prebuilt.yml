@@ -1,0 +1,22 @@
+# Reuse a delivered wiki image instead of building from source.
+# Usage, from the directory that holds compose.yml:
+#   docker compose -p wikicrop-rehearsal -f compose.yml \
+#     -f compose.prebuilt.yml --env-file .env up -d
+# The override replaces the build with an image pin and moves the internal
+# subnets so it can run beside an existing stack on the same host.
+services:
+  wiki:
+    image: ${WIKI_IMAGE:-wikicrop-week11-wiki:latest}
+    pull_policy: never
+    build: !reset null
+
+networks:
+  internal:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${WIKI_SUBNET_INTERNAL:-10.98.0.0/24}
+  edge:
+    ipam:
+      config:
+        - subnet: ${WIKI_SUBNET_EDGE:-10.98.1.0/24}

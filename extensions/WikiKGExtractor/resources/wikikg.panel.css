@@ -1,0 +1,967 @@
+/* ==========================================================================
+   WikiCrop Knowledge Graph — Calm Editorial System
+   Restrained, minimal, low-chrome, unified across Article Panel, Dialog & Explorer
+   ========================================================================== */
+
+:root {
+	--wk-ink: #17231d;
+	--wk-muted: #5b6e64;
+	--wk-surface: #ffffff;
+	--wk-subtle: #f7faf8;
+	--wk-border: #e1eae4;
+	--wk-border-strong: #c8d7ce;
+	--wk-accent: #1f6b47;
+	--wk-accent-hover: #175437;
+	--wk-accent-soft: #edf6f1;
+	--wk-warn-bg: #fffbeb;
+	--wk-warn-border: #fcd34d;
+	--wk-warn-ink: #78350f;
+	--wk-radius: 8px;
+}
+
+.wikikg-sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+/* ---------- Shared Controls ---------- */
+
+.wikikg-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.35rem;
+	padding: 0.42rem 0.85rem;
+	border-radius: 6px;
+	border: 1px solid transparent;
+	font-size: 0.85rem;
+	font-weight: 600;
+	line-height: 1.25;
+	text-decoration: none;
+	cursor: pointer;
+	white-space: nowrap;
+	transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.wikikg-btn-primary {
+	background: var(--wk-accent);
+	border-color: var(--wk-accent);
+	color: #ffffff !important;
+}
+
+.wikikg-btn-primary:hover {
+	background: var(--wk-accent-hover);
+	border-color: var(--wk-accent-hover);
+	text-decoration: none;
+}
+
+.wikikg-btn-secondary {
+	background: var(--wk-surface);
+	border-color: var(--wk-border-strong);
+	color: var(--wk-ink) !important;
+}
+
+.wikikg-btn-secondary:hover {
+	background: var(--wk-subtle);
+	border-color: var(--wk-accent);
+	color: var(--wk-accent) !important;
+	text-decoration: none;
+}
+
+.wikikg-btn-ghost {
+	background: transparent;
+	border-color: transparent;
+	color: var(--wk-muted) !important;
+	padding-inline: 0.45rem;
+}
+
+.wikikg-btn-ghost:hover {
+	color: var(--wk-ink) !important;
+	background: var(--wk-subtle);
+	text-decoration: none;
+}
+
+.wikikg-action-soft {
+	display: inline-flex;
+	align-items: center;
+	padding: 0.34rem 0.72rem;
+	border: 1px solid #cce0d4;
+	border-radius: 6px;
+	background: var(--wk-accent-soft);
+	color: var(--wk-accent);
+	font-size: 0.83rem;
+	font-weight: 600;
+	cursor: pointer;
+	transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.wikikg-action-soft:hover {
+	background: #dff0e6;
+	border-color: var(--wk-accent);
+}
+
+.wikikg-action-link {
+	display: inline-flex;
+	align-items: center;
+	font-size: 0.83rem;
+	font-weight: 600;
+	color: var(--wk-accent);
+	text-decoration: none;
+	padding: 0.28rem 0.2rem;
+}
+
+.wikikg-action-link:hover {
+	color: var(--wk-accent-hover);
+	text-decoration: underline;
+}
+
+.wikikg-count-pill {
+	display: inline-flex;
+	align-items: center;
+	font-size: 0.78rem;
+	font-weight: 600;
+	color: var(--wk-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.wikikg-count-pill-muted {
+	color: var(--wk-muted);
+}
+
+.wikikg-pred-badge {
+	display: inline-flex;
+	align-items: center;
+	padding: 0.14rem 0.45rem;
+	border-radius: 4px;
+	background: var(--wk-accent-soft);
+	color: var(--wk-accent);
+	font-size: 0.76rem;
+	font-weight: 600;
+}
+
+.wikikg-qualifier-tag {
+	display: inline-flex;
+	align-items: center;
+	margin-left: 0.4rem;
+	padding: 0.08rem 0.4rem;
+	border-radius: 4px;
+	background: #f1f5f3;
+	color: var(--wk-muted);
+	font-size: 0.76rem;
+}
+
+.wikikg-staleness-banner {
+	margin: 0 0 0.75rem;
+	padding: 0.55rem 0.75rem;
+	border: 1px solid var(--wk-warn-border);
+	border-radius: 6px;
+	background: var(--wk-warn-bg);
+	color: var(--wk-warn-ink);
+	font-size: 0.85rem;
+}
+
+.wikikg-error-banner {
+	padding: 0.65rem 0.85rem;
+	border: 1px solid #fca5a5;
+	border-radius: 6px;
+	background: #fef2f2;
+	color: #991b1b;
+	font-size: 0.9rem;
+}
+
+/* ---------- In-Article Knowledge Graph Panel ---------- */
+
+.wikikg-article-panel {
+	margin: 0 0 1.25rem;
+	border: 1px solid var(--wk-border);
+	border-left: 3px solid var(--wk-accent);
+	border-radius: var(--wk-radius);
+	background: var(--wk-surface);
+	color: var(--wk-ink);
+	overflow: hidden;
+}
+
+.wikikg-article-panel-empty {
+	border-left-color: var(--wk-border-strong);
+	background: var(--wk-subtle);
+}
+
+.wikikg-article-panel-summary {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	padding: 0.68rem 1rem;
+	background: var(--wk-surface);
+	cursor: pointer;
+	list-style: none;
+	user-select: none;
+}
+
+.wikikg-article-panel-empty .wikikg-article-panel-summary {
+	background: transparent;
+}
+
+.wikikg-article-panel-summary::-webkit-details-marker {
+	display: none;
+}
+
+.wikikg-panel-title {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.45rem;
+	font-size: 0.92rem;
+	font-weight: 700;
+	color: var(--wk-ink);
+}
+
+.wikikg-panel-title::before {
+	content: "";
+	display: inline-block;
+	width: 0;
+	height: 0;
+	border-left: 5px solid var(--wk-accent);
+	border-top: 4px solid transparent;
+	border-bottom: 4px solid transparent;
+	transition: transform 120ms ease;
+}
+
+.wikikg-article-panel[open] .wikikg-panel-title::before {
+	transform: rotate(90deg);
+}
+
+.wikikg-panel-content {
+	padding: 0.1rem 1rem 0.85rem;
+	border-top: 1px solid #eef3f0;
+}
+
+.wikikg-panel-group {
+	margin-top: 0.7rem;
+}
+
+.wikikg-panel-group-title {
+	margin: 0 0 0.25rem;
+	padding: 0;
+	border: 0;
+	font-size: 0.73rem;
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--wk-muted);
+}
+
+.wikikg-article-claim-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.wikikg-article-claim-item {
+	display: grid;
+	grid-template-columns: minmax(135px, 175px) 1fr auto;
+	align-items: baseline;
+	gap: 0.45rem 0.85rem;
+	padding: 0.42rem 0;
+	border-bottom: 1px solid #f0f5f2;
+	font-size: 0.89rem;
+	line-height: 1.45;
+}
+
+.wikikg-article-claim-item:last-child {
+	border-bottom: 0;
+}
+
+.wikikg-fact-pred {
+	color: var(--wk-muted);
+	font-weight: 500;
+	font-size: 0.84rem;
+}
+
+.wikikg-fact-body {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.wikikg-fact-subject {
+	color: var(--wk-ink);
+}
+
+.wikikg-fact-arrow {
+	color: #8ea398;
+}
+
+.wikikg-fact-target {
+	font-weight: 600;
+	color: var(--wk-ink);
+}
+
+.wikikg-fact-subnote {
+	color: var(--wk-muted);
+	font-size: 0.82rem;
+}
+
+.wikikg-article-claim-item .wikikg-source-trigger {
+	padding: 0.15rem 0.25rem;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--wk-muted);
+	font-size: 0.8rem;
+	font-weight: 600;
+	cursor: pointer;
+	white-space: nowrap;
+	transition: color 120ms ease, background-color 120ms ease;
+}
+
+.wikikg-article-claim-item .wikikg-source-trigger:hover {
+	color: var(--wk-accent);
+	background: var(--wk-accent-soft);
+}
+
+.wikikg-panel-footer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.6rem;
+	margin-top: 0.7rem;
+	padding-top: 0.65rem;
+	border-top: 1px solid #eef3f0;
+}
+
+.wikikg-panel-footnote,
+.wikikg-panel-empty-copy {
+	margin: 0;
+	color: var(--wk-muted);
+	font-size: 0.79rem;
+	line-height: 1.4;
+}
+
+.wikikg-panel-empty-copy {
+	margin: 0.55rem 0 0.65rem;
+}
+
+.wikikg-article-panel-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.75rem;
+}
+
+/* ---------- Source Passage Dialog ---------- */
+
+.wikikg-source-dialog {
+	max-width: 520px;
+	width: calc(100vw - 32px);
+	padding: 0;
+	border: 1px solid var(--wk-border-strong);
+	border-radius: 10px;
+	background: var(--wk-surface);
+	color: var(--wk-ink);
+	box-shadow: 0 20px 48px rgba(15, 31, 23, 0.22);
+}
+
+.wikikg-source-dialog::backdrop {
+	background: rgba(15, 29, 22, 0.42);
+}
+
+.wikikg-dialog-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 0.8rem 1.05rem;
+	border-bottom: 1px solid var(--wk-border);
+}
+
+.wikikg-dialog-header h3 {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	font-size: 0.96rem;
+	font-weight: 700;
+	color: var(--wk-ink);
+}
+
+.wikikg-dialog-close {
+	padding: 0.22rem 0.55rem;
+	border: 0;
+	border-radius: 5px;
+	background: transparent;
+	color: var(--wk-muted);
+	font-size: 0.84rem;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.wikikg-dialog-close:hover {
+	background: var(--wk-subtle);
+	color: var(--wk-ink);
+}
+
+.wikikg-dialog-body {
+	padding: 1rem 1.05rem 1.05rem;
+}
+
+.wikikg-dialog-fact {
+	margin-bottom: 0.85rem;
+}
+
+.wikikg-dialog-statement {
+	margin: 0.3rem 0 0;
+	font-size: 0.96rem;
+	font-weight: 700;
+	color: var(--wk-ink);
+}
+
+.wikikg-dialog-label {
+	font-size: 0.76rem;
+	font-weight: 600;
+	color: var(--wk-muted);
+	margin-bottom: 0.3rem;
+}
+
+.wikikg-dialog-quote {
+	margin: 0 0 0.9rem;
+	padding: 0.6rem 0.85rem;
+	border-left: 3px solid var(--wk-accent);
+	border-radius: 0 6px 6px 0;
+	background: #f5faf7;
+	color: var(--wk-ink);
+	font-size: 0.91rem;
+	line-height: 1.5;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.wikikg-dialog-meta {
+	margin: 0 0 0.95rem;
+	display: grid;
+	gap: 0.35rem;
+	font-size: 0.83rem;
+}
+
+.wikikg-dialog-meta > div {
+	display: grid;
+	grid-template-columns: 112px 1fr;
+	gap: 0.5rem;
+}
+
+.wikikg-dialog-meta dt {
+	color: var(--wk-muted);
+	font-weight: 500;
+}
+
+.wikikg-dialog-meta dd {
+	margin: 0;
+	color: var(--wk-ink);
+	overflow-wrap: anywhere;
+}
+
+.wikikg-dialog-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 0.5rem;
+	padding-top: 0.7rem;
+	border-top: 1px solid var(--wk-border);
+}
+
+/* ---------- Special:WikiKGGraph Minimal Explorer ---------- */
+
+.wikikg-explorer-shell {
+	max-width: 1160px;
+	margin: 0.25rem 0 1.5rem;
+	color: var(--wk-ink);
+}
+
+.wikikg-explorer-topbar {
+	margin-bottom: 0.65rem;
+}
+
+.wikikg-explorer-caption {
+	color: var(--wk-muted);
+	font-size: 0.84rem;
+}
+
+.wikikg-search-bar {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	margin-bottom: 0.55rem;
+}
+
+.wikikg-search-bar input {
+	flex: 1 1 auto;
+	min-width: 0;
+	height: 38px;
+	padding: 0 0.8rem;
+	border: 1px solid var(--wk-border-strong);
+	border-radius: 7px;
+	background: var(--wk-surface);
+	color: var(--wk-ink);
+	font-size: 0.9rem;
+	box-sizing: border-box;
+	transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.wikikg-search-bar input:focus {
+	border-color: var(--wk-accent);
+	outline: 0;
+	box-shadow: 0 0 0 3px rgba(31, 107, 71, 0.12);
+}
+
+.wikikg-search-clear {
+	font-size: 0.84rem;
+	color: var(--wk-muted);
+	text-decoration: none;
+	padding: 0 0.35rem;
+}
+
+.wikikg-search-clear:hover {
+	color: var(--wk-ink);
+}
+
+.wikikg-active-scope {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.6rem;
+	margin-bottom: 0.55rem;
+	padding: 0.25rem 0.6rem;
+	border-radius: 5px;
+	background: var(--wk-accent-soft);
+	color: var(--wk-accent);
+	font-size: 0.82rem;
+	font-weight: 600;
+}
+
+.wikikg-scope-remove {
+	color: var(--wk-muted);
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.wikikg-scope-remove:hover {
+	color: var(--wk-ink);
+	text-decoration: underline;
+}
+
+/* Clean underline navigation tabs (no pill bloat) */
+.wikikg-preset-bar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.15rem 1rem;
+	border-bottom: 1px solid var(--wk-border);
+	margin-bottom: 0.95rem;
+}
+
+.wikikg-preset-chip {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	padding: 0.45rem 0.1rem;
+	border: 0;
+	border-bottom: 2px solid transparent;
+	margin-bottom: -1px;
+	color: var(--wk-muted);
+	font-size: 0.86rem;
+	font-weight: 500;
+	text-decoration: none;
+	transition: color 120ms ease, border-color 120ms ease;
+}
+
+.wikikg-preset-chip:hover {
+	color: var(--wk-ink);
+	text-decoration: none;
+}
+
+.wikikg-preset-chip.is-active {
+	color: var(--wk-accent);
+	border-bottom-color: var(--wk-accent);
+	font-weight: 700;
+}
+
+.wikikg-explorer-workspace {
+	display: grid;
+	grid-template-columns: minmax(0, 1.5fr) minmax(290px, 1fr);
+	gap: 1.15rem;
+	align-items: start;
+}
+
+.wikikg-explorer-canvas-pane {
+	border: 1px solid var(--wk-border);
+	border-radius: var(--wk-radius);
+	background: var(--wk-surface);
+	overflow: hidden;
+}
+
+.wikikg-explorer-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+	padding: 0.52rem 0.8rem;
+	border-bottom: 1px solid #edf2ef;
+}
+
+.wikikg-legend {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 0.7rem;
+}
+
+.wikikg-type-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	padding: 0.16rem 0.38rem;
+	border: 1px solid transparent;
+	border-radius: 5px;
+	background: transparent;
+	color: var(--wk-muted);
+	font-size: 0.8rem;
+	font-weight: 500;
+	cursor: pointer;
+	transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.wikikg-type-chip:hover {
+	background: var(--wk-subtle);
+	color: var(--wk-ink);
+}
+
+.wikikg-type-chip.is-active {
+	background: var(--wk-accent-soft);
+	border-color: #b7d7c5;
+	color: var(--wk-ink);
+	font-weight: 600;
+}
+
+.wikikg-legend-dot {
+	width: 8px;
+	height: 8px;
+	display: inline-block;
+	flex: 0 0 auto;
+}
+
+.wikikg-dot-crop { background: #1f6b47; border-radius: 50%; }
+.wikikg-dot-variety { background: #1d4ed8; border-radius: 2px; }
+.wikikg-dot-pest { background: #b91c1c; transform: rotate(45deg); width: 7px; height: 7px; }
+.wikikg-dot-region { background: #b45309; border-radius: 2px; }
+
+.wikikg-type-pill {
+	display: inline-flex;
+	align-items: center;
+	font-size: 0.74rem;
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--wk-accent);
+	margin-bottom: 0.2rem;
+}
+
+.wikikg-graph-summary {
+	color: var(--wk-muted);
+	font-size: 0.78rem;
+	font-variant-numeric: tabular-nums;
+}
+
+.wikikg-canvas-stage {
+	position: relative;
+}
+
+.wikikg-explorer-canvas-pane .wikikg-graph-visual {
+	margin: 0;
+}
+
+.wikikg-explorer-canvas {
+	width: 100%;
+	height: 455px;
+	border: 0;
+	border-radius: 0;
+	background: #fcfefd;
+}
+
+.wikikg-floating-zoom {
+	position: absolute;
+	left: 12px;
+	bottom: 12px;
+	display: inline-flex;
+	background: rgba(255, 255, 255, 0.94);
+	border: 1px solid var(--wk-border-strong);
+	border-radius: 7px;
+	box-shadow: 0 2px 8px rgba(23, 35, 29, 0.08);
+	overflow: hidden;
+	z-index: 4;
+}
+
+.wikikg-zoom-btn {
+	width: 30px;
+	height: 30px;
+	border: 0;
+	border-right: 1px solid var(--wk-border);
+	background: transparent;
+	color: var(--wk-ink);
+	font-size: 0.92rem;
+	font-weight: 600;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.wikikg-zoom-btn:last-child {
+	border-right: 0;
+}
+
+.wikikg-zoom-btn:hover {
+	background: var(--wk-accent-soft);
+	color: var(--wk-accent);
+}
+
+/* ---------- Right Pane: Minimal Editorial Feed & Live Inspector ---------- */
+
+.wikikg-explorer-side-pane {
+	max-height: 500px;
+	overflow-y: auto;
+	padding-right: 0.2rem;
+}
+
+.wikikg-inspector {
+	margin-bottom: 0.9rem;
+	padding: 0.75rem 0.85rem;
+	border: 1px solid #c3dccd;
+	border-left: 3px solid var(--wk-accent);
+	border-radius: 7px;
+	background: #f6fbf8;
+}
+
+.wikikg-inspector-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: flex-start;
+	gap: 0.5rem;
+}
+
+.wikikg-inspector-title {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	font-size: 0.98rem;
+	font-weight: 700;
+	color: var(--wk-ink);
+}
+
+.wikikg-inspector-summary {
+	margin: 0.28rem 0 0.65rem;
+	color: var(--wk-muted);
+	font-size: 0.82rem;
+}
+
+.wikikg-inspector-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.45rem;
+}
+
+.wikikg-side-header {
+	display: flex;
+	align-items: baseline;
+	gap: 0.45rem;
+	margin-bottom: 0.25rem;
+}
+
+.wikikg-side-title {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	font-size: 0.92rem;
+	font-weight: 700;
+	color: var(--wk-ink);
+}
+
+.wikikg-side-count {
+	color: var(--wk-muted);
+	font-size: 0.82rem;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+
+.wikikg-side-hint {
+	margin: 0 0 0.65rem;
+	color: var(--wk-muted);
+	font-size: 0.8rem;
+	line-height: 1.4;
+}
+
+.wikikg-explorer-claim-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	border-top: 1px solid var(--wk-border);
+}
+
+.wikikg-explorer-claim-card {
+	border-bottom: 1px solid #edf2ef;
+	transition: opacity 120ms ease, background-color 120ms ease;
+}
+
+.wikikg-explorer-claim-card.is-selected {
+	background: #f4faf6;
+}
+
+.wikikg-explorer-claim-card.is-muted {
+	opacity: 0.34;
+}
+
+.wikikg-claim-row-btn {
+	display: flex;
+	flex-direction: column;
+	gap: 0.18rem;
+	width: 100%;
+	padding: 0.62rem 0.5rem;
+	border: 0;
+	background: transparent;
+	text-align: left;
+	cursor: pointer;
+	color: inherit;
+	font: inherit;
+	transition: background-color 120ms ease;
+}
+
+.wikikg-claim-row-btn:hover {
+	background: var(--wk-subtle);
+}
+
+.wikikg-card-top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+}
+
+.wikikg-card-pred {
+	font-size: 0.76rem;
+	font-weight: 600;
+	color: var(--wk-accent);
+}
+
+.wikikg-row-chevron {
+	font-size: 0.76rem;
+	font-weight: 600;
+	color: var(--wk-muted);
+	opacity: 0.7;
+	transition: opacity 120ms ease, color 120ms ease;
+}
+
+.wikikg-claim-row-btn:hover .wikikg-row-chevron,
+.wikikg-claim-row-btn:focus-visible .wikikg-row-chevron {
+	opacity: 1;
+	color: var(--wk-accent);
+}
+
+.wikikg-card-statement {
+	font-size: 0.88rem;
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+}
+
+.wikikg-card-entity {
+	font-weight: 500;
+	color: var(--wk-ink);
+}
+
+.wikikg-card-target {
+	font-weight: 700;
+	color: var(--wk-ink);
+}
+
+.wikikg-card-source {
+	font-size: 0.77rem;
+	color: var(--wk-muted);
+}
+
+.wikikg-empty-card {
+	padding: 2.2rem 1.25rem;
+	border: 1px solid var(--wk-border);
+	border-radius: var(--wk-radius);
+	background: var(--wk-subtle);
+	text-align: center;
+}
+
+.wikikg-empty-card h3 {
+	margin: 0 0 0.35rem;
+	border: 0;
+	font-size: 1rem;
+}
+
+.wikikg-empty-card p {
+	margin: 0 0 0.85rem;
+	color: var(--wk-muted);
+	font-size: 0.86rem;
+}
+
+.wikikg-pager {
+	display: flex;
+	justify-content: flex-end;
+	gap: 0.85rem;
+	margin-top: 0.85rem;
+}
+
+/* ---------- Focus & Responsive ---------- */
+
+.wikikg-btn:focus-visible,
+.wikikg-action-soft:focus-visible,
+.wikikg-action-link:focus-visible,
+.wikikg-source-trigger:focus-visible,
+.wikikg-type-chip:focus-visible,
+.wikikg-zoom-btn:focus-visible,
+.wikikg-preset-chip:focus-visible,
+.wikikg-dialog-close:focus-visible,
+.wikikg-article-panel-summary:focus-visible {
+	outline: 2px solid var(--wk-accent);
+	outline-offset: 2px;
+}
+
+@media (max-width: 960px) {
+	.wikikg-explorer-workspace {
+		grid-template-columns: 1fr;
+	}
+	.wikikg-explorer-side-pane {
+		max-height: none;
+		padding-right: 0;
+	}
+	.wikikg-explorer-canvas {
+		height: 360px;
+	}
+}
+
+@media (max-width: 640px) {
+	.wikikg-article-claim-item {
+		grid-template-columns: 1fr auto;
+	}
+	.wikikg-fact-pred {
+		grid-column: 1 / -1;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.wikikg-btn,
+	.wikikg-action-soft,
+	.wikikg-panel-title::before,
+	.wikikg-claim-row-btn,
+	.wikikg-type-chip,
+	.wikikg-preset-chip,
+	.wikikg-explorer-claim-card {
+		transition: none;
+	}
+}

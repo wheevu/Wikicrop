@@ -9,11 +9,14 @@ use MediaWiki\Permissions\Authority;
 use MediaWikiIntegrationTestCase;
 use Wikimedia\Rdbms\IDatabase;
 
-/** @group Database */
+/**
+ * @group Database
+ * @covers \MediaWiki\Extension\WikiKGExtractor\SyntheticQuestionRunner
+ */
 class SyntheticQuestionRunnerIntegrationTest extends MediaWikiIntegrationTestCase {
 	private ClaimReviewStore $store;
 	private Authority $authority;
-	private IDatabase $db;
+	private IDatabase $primaryDb;
 	private string $root;
 	private string $sourceTitle;
 	private string $snapshotId;
@@ -25,8 +28,9 @@ class SyntheticQuestionRunnerIntegrationTest extends MediaWikiIntegrationTestCas
 		parent::setUp();
 		$this->store = new ClaimReviewStore( $this->getServiceContainer()->getConnectionProvider() );
 		$this->authority = $this->getTestSysop()->getAuthority();
-		$this->db = $this->getServiceContainer()->getConnectionProvider()->getPrimaryDatabase();
-		$this->db->query( 'CREATE TEMPORARY TABLE ' . $this->db->tableName( 'approve_queue' )
+		$this->primaryDb = $this->getServiceContainer()->getConnectionProvider()->getPrimaryDatabase();
+		$this->primaryDb->query( 'DROP TABLE IF EXISTS ' . $this->primaryDb->tableName( 'approve_queue' ), __METHOD__ );
+		$this->primaryDb->query( 'CREATE TEMPORARY TABLE ' . $this->primaryDb->tableName( 'approve_queue' )
 			. ' (aq_page_id INT NOT NULL, aq_revision_id INT NOT NULL, aq_status VARCHAR(16) NOT NULL, aq_is_latest INT NOT NULL)', __METHOD__ );
 		$this->queueCreated = true;
 		$this->root = sys_get_temp_dir() . '/wikikg-question-runner-' . bin2hex( random_bytes( 8 ) );
@@ -45,7 +49,7 @@ class SyntheticQuestionRunnerIntegrationTest extends MediaWikiIntegrationTestCas
 
 	protected function tearDown(): void {
 		if ( $this->queueCreated ) {
-			$this->db->query( 'DROP TABLE ' . $this->db->tableName( 'approve_queue' ), __METHOD__ );
+			$this->primaryDb->query( 'DROP TABLE IF EXISTS ' . $this->primaryDb->tableName( 'approve_queue' ), __METHOD__ );
 		}
 		if ( $this->previousDocumentRoot === null ) { unset( $_SERVER['DOCUMENT_ROOT'] ); }
 		else { $_SERVER['DOCUMENT_ROOT'] = $this->previousDocumentRoot; }
@@ -285,7 +289,7 @@ class SyntheticQuestionRunnerIntegrationTest extends MediaWikiIntegrationTestCas
 		unset( $publicClaim['evidence'] );
 		return [
 			'version' => 'wikikg.reviewed-answer.v1', 'offline_only' => true, 'status' => 'evidence',
-			'query' => [ 'generation' => $generation, 'semantic_version' => 'wikikg.reviewed-query.v2',
+			'query' => [ 'generation' => $generation, 'semantic_version' => 'wikikg.reviewed-query.v3',
 				'offline_only' => true, 'completeness_scope' => 'manifest', 'scope_policy_version' => 'test-v1',
 				'status' => 'ok', 'complete' => true, 'partial' => false, 'reasons' => [],
 				'partial' => false, 'results' => [ [ 'subject' => [ 'type' => 'Crop', 'id' => 'Rice', 'crop_id' => 'Rice' ],
@@ -319,7 +323,7 @@ class SyntheticQuestionRunnerIntegrationTest extends MediaWikiIntegrationTestCas
 				'revision_id' => $revision->getId(), 'content_hash' => hash( 'sha256', $sourceText ) ] ],
 		], 'claims' => [ $claim ] ] );
 		$this->store->recordDecision( $claim['snapshot_id'], (int)$this->getTestSysop()->getUser()->getId(), 'approved', 'Approved test claim.', 0 );
-		$this->db->newInsertQueryBuilder()->insertInto( 'approve_queue' )->row( [
+		$this->primaryDb->newInsertQueryBuilder()->insertInto( 'approve_queue' )->row( [
 			'aq_page_id' => $revision->getPageId(), 'aq_revision_id' => $revision->getId(),
 			'aq_status' => 'approved', 'aq_is_latest' => 1,
 		] )->caller( __METHOD__ )->execute();

@@ -21,6 +21,12 @@ class ImportReviewedClaims extends Maintenance {
 		}
 		$this->addOption( 'offline-only', 'Confirm isolated offline-only processing', false, false );
 		$this->addOption( 'corpus-manifest', 'Hash-pinned development corpus metadata manifest', false, true );
+		$this->addOption(
+			'manifest-sha256',
+			'Approved SHA-256 of the corpus manifest; defaults to the built-in pin',
+			false,
+			true
+		);
 		$this->addOption( 'synthetic-only', 'Explicitly select synthetic wiki mode', false, false );
 		$this->addOption(
 			'confirm-import',
@@ -94,8 +100,17 @@ class ImportReviewedClaims extends Maintenance {
 			$this->fatalError( 'Private job artifacts must be outside the repository and document root.' );
 		}
 		try {
+			$manifestHash = $this->getOption( 'manifest-sha256' );
+			if ( $manifestHash !== null && $manifestHash !== false
+				&& ( !is_string( $manifestHash ) || !preg_match( '/\A[a-f0-9]{64}\z/D', $manifestHash ) )
+			) {
+				$this->fatalError( '--manifest-sha256 must be 64 lowercase hex characters.' );
+			}
 			$scope = $hasDevelopmentManifest
-				? new OfflineDevelopmentScope( $development )
+				? new OfflineDevelopmentScope(
+					$development,
+					is_string( $manifestHash ) && $manifestHash !== '' ? $manifestHash : null
+				)
 				: null;
 			$document = OfflineReviewedImport::verifyArtifacts( $claims, $raw, $actor, $scope );
 			if ( !$this->hasOption( 'confirm-import' ) ) {

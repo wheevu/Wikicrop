@@ -1,120 +1,670 @@
+/* ==========================================================================
+   WikiCrop Assistant — Focused, Calm, Minimal Botanical UI
+   ========================================================================== */
+
 #chatbot-toggler {
+	position: fixed;
+	bottom: 20px;
+	right: 20px;
+	height: 44px;
+	padding: 0 16px 0 14px;
+	background: #1f6b47;
+	color: #ffffff;
+	border-radius: 999px;
+	border: 1px solid #175437;
+	cursor: pointer;
+	z-index: 9999;
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+	font-size: 13.5px;
+	font-weight: 600;
+	box-shadow: 0 6px 18px rgba(23, 35, 29, 0.2);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	transition: background-color 140ms ease, transform 140ms ease;
+}
 
-    position: fixed;
-    bottom: 20px;
-    right: 20px;
+#chatbot-toggler:hover {
+	background: #175437;
+	transform: translateY(-1px);
+}
 
-    width: 60px;
-    height: 60px;
+#chatbot-toggler:focus-visible {
+	outline: 2px solid #1f6b47;
+	outline-offset: 3px;
+}
 
-    background: #52c461;
-    color: white;
-
-    border-radius: 50%;
-    border: none;
-    cursor: pointer;
-
-    z-index: 9999;
-    font-size: 24px;
-
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
-
-    display: flex;
-    align-items: center;
-    justify-content: center;
-
+.chatbot-toggler-icon {
+	flex: 0 0 auto;
 }
 
 #chatbot-container {
+	display: none;
+	position: fixed;
+	bottom: 76px;
+	right: 20px;
+	width: 390px;
+	max-width: calc(100vw - 24px);
+	height: 560px;
+	max-height: calc(100vh - 102px);
+	background: #ffffff;
+	border-radius: 14px;
+	box-shadow: 0 16px 40px rgba(23, 35, 29, 0.18);
+	z-index: 9999;
+	flex-direction: column;
+	overflow: hidden;
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+	color: #17231d;
+	border: 1px solid #dbe5df;
+	transition: width 160ms ease, height 160ms ease;
+}
 
-    display: none;
-    position: fixed;
-    bottom: 90px;
-    right: 20px;
-
-    width: 350px;
-    height: 500px;
-
-    background: white;
-    border-radius: 10px;
-
-    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
-
-    z-index: 9999;
-    flex-direction: column;
-
-    overflow: hidden;
-    font-family: sans-serif;
-
-    border: 1px solid #ddd;
-
+#chatbot-container.is-expanded {
+	width: 520px;
+	height: 660px;
 }
 
 .chat-header {
+	background: #174d33;
+	color: #ffffff;
+	padding: 11px 14px;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	flex: 0 0 auto;
+}
 
-    background: #27ae60;
-    color: white;
-    padding: 15px;
+.chat-header-brand {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
 
-    font-weight: bold;
-    display: flex;
-    justify-content: space-between;
+.chat-brand-mark {
+	width: 26px;
+	height: 26px;
+	border-radius: 7px;
+	background: rgba(255, 255, 255, 0.14);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+}
 
+.chat-header-title {
+	font-size: 14px;
+	font-weight: 700;
+	letter-spacing: -0.01em;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.chat-header-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	flex: 0 0 auto;
+}
+
+.chat-icon-btn {
+	width: 28px;
+	height: 28px;
+	border-radius: 6px;
+	border: 0;
+	background: transparent;
+	color: rgba(255, 255, 255, 0.84);
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	transition: background-color 120ms ease, color 120ms ease;
+}
+
+.chat-icon-btn:hover,
+.chat-icon-btn.is-active {
+	background: rgba(255, 255, 255, 0.16);
+	color: #ffffff;
+}
+
+.chat-icon-btn:focus-visible {
+	outline: 2px solid #ffffff;
+	outline-offset: 1px;
+}
+
+/* Progressive-disclosure mode bar (hidden by default) */
+.chat-toolbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 7px 14px;
+	background: #f5f8f6;
+	border-bottom: 1px solid #e6eee9;
+	flex: 0 0 auto;
+}
+
+.chat-toolbar[hidden] {
+	display: none;
+}
+
+.chat-toolbar-label {
+	font-size: 11.5px;
+	font-weight: 600;
+	color: #5b6e64;
+}
+
+.chat-mode-switch {
+	display: inline-flex;
+	background: #e7f0ea;
+	border-radius: 6px;
+	padding: 2px;
+	gap: 2px;
+}
+
+.chat-mode-btn {
+	border: 0;
+	background: transparent;
+	color: #44594e;
+	font-size: 11.5px;
+	font-weight: 600;
+	padding: 3px 9px;
+	border-radius: 4px;
+	cursor: pointer;
+	line-height: 1.25;
+}
+
+.chat-mode-btn.is-active {
+	background: #ffffff;
+	color: #174d33;
+	box-shadow: 0 1px 2px rgba(23, 35, 29, 0.08);
+}
+
+/* Subtle single-line article context bar */
+.chat-page-ctx {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 6px 14px;
+	background: #f7faf8;
+	border-bottom: 1px solid #ebf1ed;
+	font-size: 11.5px;
+	color: #4b6155;
+	flex: 0 0 auto;
+}
+
+.chat-page-ctx[hidden] {
+	display: none;
+}
+
+.chat-ctx-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.chat-ctx-muted {
+	color: #6d8076;
+}
+
+.chat-ctx-toggle {
+	border: 0;
+	background: transparent;
+	color: #1f6b47;
+	font-size: 11.5px;
+	font-weight: 600;
+	padding: 0 2px;
+	cursor: pointer;
+	flex: 0 0 auto;
+}
+
+.chat-ctx-toggle:hover {
+	text-decoration: underline;
 }
 
 #chat-messages {
-
-    flex: 1;
-    padding: 10px;
-    overflow-y: auto;
-
-    background: #f9f9f9;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-
+	flex: 1 1 auto;
+	padding: 14px;
+	overflow-y: auto;
+	background: #fafcfb;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
 }
 
 #chat-messages .bot-msg {
-    background: #e0e0e0;
-    padding: 8px 12px;
-    border-radius: 15px;
-    align-self: flex-start;
-    max-width: 80%;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
+	background: #ffffff;
+	color: #17231d;
+	border: 1px solid #e4ece7;
+	padding: 10px 13px;
+	border-radius: 12px 12px 12px 4px;
+	align-self: flex-start;
+	max-width: 92%;
+	font-size: 13.5px;
+	line-height: 1.52;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+#chat-messages .bot-msg.wikichatbot-welcome {
+	background: transparent;
+	border: 0;
+	padding: 2px 2px 4px;
+	color: #4e6258;
+	font-size: 13px;
+	max-width: 100%;
+}
+
+#chat-messages .bot-msg.wikichatbot-loading {
+	color: #5b6e64;
+	background: transparent;
+	border-color: transparent;
+	padding-inline: 4px;
 }
 
 #chat-messages .user-msg {
-    background: #dcf8c6;
-    padding: 8px 12px;
-    border-radius: 15px;
-    align-self: flex-end;
-    max-width: 80%;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
+	background: #1f6b47;
+	color: #ffffff;
+	padding: 9px 13px;
+	border-radius: 12px 12px 4px 12px;
+	align-self: flex-end;
+	max-width: 84%;
+	font-size: 13.5px;
+	line-height: 1.46;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.wikichatbot-msg-meta {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-bottom: 5px;
+	white-space: normal;
+}
+
+.wikichatbot-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.wikichatbot-status-answered {
+	color: #1f6b47;
+}
+
+.wikichatbot-status-answered::before {
+	content: "";
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: #1f6b47;
+}
+
+.wikichatbot-status-partial {
+	padding: 1px 7px;
+	border-radius: 4px;
+	background: #fef3c7;
+	color: #854d0e;
+}
+
+.wikichatbot-status-refused,
+.wikichatbot-status-out_of_scope {
+	color: #5b6e64;
+}
+
+.wikichatbot-status-auth {
+	padding: 1px 7px;
+	border-radius: 4px;
+	background: #e0f2fe;
+	color: #075985;
+}
+
+.wikichatbot-status-error {
+	padding: 1px 7px;
+	border-radius: 4px;
+	background: #fee2e2;
+	color: #991b1b;
+}
+
+.wikichatbot-mode-tag {
+	font-size: 10.5px;
+	font-weight: 600;
+	color: #5b6e64;
+	background: #f1f5f3;
+	border-radius: 4px;
+	padding: 1px 6px;
+}
+
+.wikichatbot-copy-btn {
+	margin-left: auto;
+	border: 0;
+	background: transparent;
+	color: #6b7f74;
+	font-size: 11px;
+	font-weight: 600;
+	padding: 1px 5px;
+	border-radius: 4px;
+	cursor: pointer;
+	opacity: 0.72;
+	transition: opacity 120ms ease, color 120ms ease;
+}
+
+.wikichatbot-copy-btn:hover,
+.wikichatbot-copy-btn:focus-visible {
+	opacity: 1;
+	color: #174d33;
+}
+
+.wikichatbot-stale-note {
+	font-size: 12px;
+	color: #854d0e;
+	background: #fffbeb;
+	border: 1px solid #fde68a;
+	border-radius: 6px;
+	padding: 5px 8px;
+	margin-bottom: 6px;
+	white-space: normal;
+}
+
+.wikichatbot-answer-text {
+	color: #17231d;
+}
+
+.wikichatbot-answer-para {
+	margin: 0 0 6px;
+	white-space: normal;
+}
+
+.wikichatbot-answer-para:last-child {
+	margin-bottom: 0;
+}
+
+.wikichatbot-answer-list {
+	margin: 3px 0 0;
+	padding-left: 17px;
+	white-space: normal;
+}
+
+.wikichatbot-answer-list li {
+	margin-bottom: 3px;
+}
+
+.wikichatbot-answer-list li:last-child {
+	margin-bottom: 0;
+}
+
+.wikichatbot-action-row {
+	margin-top: 9px;
+	white-space: normal;
+}
+
+.wikichatbot-action-link {
+	display: inline-flex;
+	align-items: center;
+	padding: 6px 12px;
+	border-radius: 6px;
+	background: #1f6b47;
+	color: #ffffff !important;
+	text-decoration: none;
+	font-size: 12.5px;
+	font-weight: 600;
+}
+
+.wikichatbot-action-link:hover {
+	background: #175437;
+	text-decoration: none;
+}
+
+.wikichatbot-citations {
+	margin-top: 8px;
+	padding-top: 7px;
+	border-top: 1px solid #edf2ef;
+	font-size: 12px;
+	white-space: normal;
+}
+
+.wikichatbot-citations-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	color: #4f6459;
+	cursor: pointer;
+	list-style: none;
+}
+
+.wikichatbot-citations-head::-webkit-details-marker {
+	display: none;
+}
+
+.wikichatbot-citations-head strong {
+	font-weight: 600;
+}
+
+details.wikichatbot-citations > summary.wikichatbot-citations-head strong::before {
+	content: "▸ ";
+	color: #1f6b47;
+}
+
+details.wikichatbot-citations[open] > summary.wikichatbot-citations-head strong::before {
+	content: "▾ ";
+}
+
+.wikichatbot-graph-link {
+	font-size: 11.5px;
+	font-weight: 600;
+	color: #1f6b47;
+	text-decoration: none;
+}
+
+.wikichatbot-graph-link:hover {
+	text-decoration: underline;
+}
+
+.wikichatbot-citations ul {
+	margin: 6px 0 0;
+	padding-left: 15px;
+}
+
+.wikichatbot-citations li {
+	margin-bottom: 4px;
+	line-height: 1.4;
+}
+
+.wikichatbot-citations li:last-child {
+	margin-bottom: 0;
+}
+
+.wikichatbot-citations a {
+	color: #175437;
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.wikichatbot-citations a:hover {
+	text-decoration: underline;
+}
+
+.wikichatbot-quote {
+	color: #5b6e64;
+	font-style: italic;
+}
+
+.wikichatbot-disambig,
+.wikichatbot-suggestions {
+	margin-top: 8px;
+	white-space: normal;
+}
+
+.wikichatbot-starters {
+	padding: 6px 14px 10px;
+	background: #fafcfb;
+	flex: 0 0 auto;
+}
+
+.wikichatbot-starters[hidden] {
+	display: none;
+}
+
+.wikichatbot-starter-list {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.wikichatbot-starter-btn {
+	width: 100%;
+	text-align: left;
+	padding: 7px 11px;
+	border: 1px solid #e1eae4;
+	border-radius: 8px;
+	background: #ffffff;
+	color: #24392e;
+	font-size: 12.5px;
+	font-weight: 500;
+	line-height: 1.35;
+	cursor: pointer;
+	transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+.wikichatbot-starter-btn:hover {
+	border-color: #1f6b47;
+	background: #f2f8f4;
+	color: #14432b;
+}
+
+.wikichatbot-chip-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 5px;
+}
+
+.wikichatbot-chip {
+	border: 1px solid #dde7e1;
+	background: #f8fbf9;
+	color: #2b4437;
+	border-radius: 7px;
+	padding: 4px 9px;
+	font-size: 11.8px;
+	font-weight: 500;
+	line-height: 1.3;
+	text-align: left;
+	cursor: pointer;
+	transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.wikichatbot-chip:hover {
+	background: #ebf4ef;
+	border-color: #1f6b47;
+	color: #14432b;
+}
+
+.wikichatbot-chip-accent {
+	background: #edf6f1;
+	border-color: #b4d5c3;
+	font-weight: 600;
+}
+
+.wikichatbot-starter-btn:focus-visible,
+.wikichatbot-chip:focus-visible,
+.wikichatbot-mode-btn:focus-visible,
+.chat-ctx-toggle:focus-visible {
+	outline: 2px solid #1f6b47;
+	outline-offset: 1px;
 }
 
 .chat-input-area {
-    padding: 10px;
-    border-top: 1px solid #ddd;
-    display: flex;
+	padding: 10px 12px;
+	background: #ffffff;
+	border-top: 1px solid #e4ece7;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex: 0 0 auto;
 }
 
 #chat-input {
-    flex: 1;
-    padding: 8px;
-    border: 1px solid #ccc;
-    border-radius: 20px;
-    outline: none;
+	flex: 1 1 auto;
+	min-width: 0;
+	padding: 9px 12px;
+	border: 1px solid #cedbd3;
+	border-radius: 8px;
+	font-size: 13.5px;
+	color: #17231d;
+	background: #ffffff;
+	outline: none;
+	transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+#chat-input:focus {
+	border-color: #1f6b47;
+	box-shadow: 0 0 0 3px rgba(31, 107, 71, 0.12);
 }
 
 #send-btn {
-    margin-left: 10px;
-    background: #27ae60;
-    color: white;
-    border: none;
-    padding: 8px 15px;
-    border-radius: 20px;
-    cursor: pointer;
+	background: #1f6b47;
+	color: #ffffff;
+	border: 1px solid #175437;
+	padding: 9px 14px;
+	border-radius: 8px;
+	font-size: 13.5px;
+	font-weight: 600;
+	cursor: pointer;
+	flex: 0 0 auto;
+	transition: background-color 120ms ease;
+}
+
+#send-btn:hover {
+	background: #175437;
+}
+
+#send-btn:focus-visible {
+	outline: 2px solid #1f6b47;
+	outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+	#chatbot-wrapper.is-chat-open #chatbot-toggler {
+		display: none;
+	}
+
+	#chatbot-toggler {
+		bottom: 14px;
+		right: 14px;
+		height: 42px;
+		padding: 0 14px;
+	}
+
+	#chatbot-container,
+	#chatbot-container.is-expanded {
+		bottom: 12px;
+		right: 12px;
+		left: 12px;
+		width: auto;
+		max-width: none;
+		height: min(78vh, 580px);
+		max-height: calc(100vh - 24px);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	#chatbot-toggler,
+	#chatbot-container,
+	.chat-icon-btn,
+	.wikichatbot-starter-btn,
+	.wikichatbot-chip,
+	#chat-input,
+	#send-btn {
+		transition: none;
+	}
 }

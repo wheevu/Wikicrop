@@ -48,12 +48,13 @@ final class ReviewedGraph {
 				$key = $subject['type'] . "\0" . $subject['id'];
 				$nodes[$key] ??= [
 					'id' => $subject['id'],
-					'label' => $subject['id'],
+					'label' => $subject['label'] ?? $subject['id'],
 					'type' => $subject['type'],
 					'properties' => [],
 				];
 				$propertyClaims[] = [
 					'subject' => $subject['id'],
+					'subject_label' => $subject['label'] ?? $subject['id'],
 					'subject_type' => $subject['type'],
 					'predicate' => $claim['predicate'],
 					'value' => $claim['value'],
@@ -76,7 +77,7 @@ final class ReviewedGraph {
 				$key = $entity['type'] . "\0" . $entity['id'];
 				$nodes[$key] ??= [
 					'id' => $entity['id'],
-					'label' => $entity['id'],
+					'label' => $entity['label'] ?? $entity['id'],
 					'type' => $entity['type'],
 					'properties' => [],
 				];
@@ -92,9 +93,11 @@ final class ReviewedGraph {
 			];
 			$relationshipClaims[] = [
 				'subject' => $subject['id'],
+				'subject_label' => $subject['label'] ?? $subject['id'],
 				'subject_type' => $subject['type'],
 				'predicate' => $claim['predicate'],
 				'object' => $object['id'],
+				'object_label' => $object['label'] ?? $object['id'],
 				'object_type' => $object['type'],
 				'qualifiers' => self::qualifiersText( $claim['qualifiers'] ?? [] ),
 				'snapshot_id' => $snapshotId,
@@ -120,17 +123,21 @@ final class ReviewedGraph {
 	 */
 	private static function entity( $value ): ?array {
 		if ( !is_array( $value )
-			|| !in_array( $value['type'] ?? null, [ 'Crop', 'Variety', 'Pest' ], true )
+			|| !in_array( $value['type'] ?? null, [ 'Crop', 'Variety', 'Pest', 'Region' ], true )
 			|| !is_string( $value['id'] ?? null )
 			|| trim( $value['id'] ) === ''
 		) {
 			return null;
 		}
 
-		return [
+		$result = [
 			'type' => $value['type'],
 			'id' => $value['id'],
 		];
+		if ( is_string( $value['label'] ?? null ) && trim( $value['label'] ) !== '' ) {
+			$result['label'] = $value['label'];
+		}
+		return $result;
 	}
 
 	/** @param mixed $value */
@@ -180,10 +187,17 @@ final class ReviewedGraph {
 			) {
 				continue;
 			}
-			$sources[] = [
+			$entry = [
 				'page_title' => $evidence['page_title'],
 				'revision_id' => (int)$evidence['revision_id'],
 			];
+			if ( is_string( $evidence['supporting_span'] ?? null ) && trim( $evidence['supporting_span'] ) !== '' ) {
+				$entry['supporting_span'] = $evidence['supporting_span'];
+			}
+			if ( is_string( $evidence['location'] ?? null ) && trim( $evidence['location'] ) !== '' ) {
+				$entry['location'] = $evidence['location'];
+			}
+			$sources[] = $entry;
 		}
 		return $sources;
 	}

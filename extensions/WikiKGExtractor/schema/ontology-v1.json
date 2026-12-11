@@ -1,0 +1,113 @@
+{
+  "$schema": "https://wikicrop.local/schema/ontology-v1.schema.json",
+  "schema_version": "wikikg.ontology.v1",
+  "ontology_version": "1.0",
+  "authority": "docs/knowledge-graph-final-product-spec.md sections 5, 6.1, 6.2, 21.2",
+  "document": "docs/knowledge-graph-ontology-v1.md",
+  "entity_classes": ["Crop", "Variety", "Pest", "Region"],
+  "id_prefixes": {
+    "Crop": "crop:",
+    "Variety": "variety:",
+    "Pest": "pest:",
+    "Region": "region:"
+  },
+  "relationships": [
+    {
+      "predicate": "HAS_VARIETY",
+      "subject": ["Crop"],
+      "object": ["Variety"],
+      "qualifiers": []
+    },
+    {
+      "predicate": "CROSSBRED_FROM",
+      "subject": ["Variety"],
+      "object": ["Variety"],
+      "qualifiers": ["role"]
+    },
+    {
+      "predicate": "EVOLVED_FROM",
+      "subject": ["Variety", "Crop"],
+      "object": ["Variety", "Crop"],
+      "qualifiers": ["condition", "stage"]
+    },
+    {
+      "predicate": "BELONGS_TO",
+      "subject": ["Variety"],
+      "object": ["Crop", "Variety"],
+      "qualifiers": ["condition"]
+    },
+    {
+      "predicate": "RESISTANT_TO",
+      "subject": ["Variety"],
+      "object": ["Pest"],
+      "qualifiers": ["severity", "season", "condition"]
+    },
+    {
+      "predicate": "SUSCEPTIBLE_TO",
+      "subject": ["Variety"],
+      "object": ["Pest"],
+      "qualifiers": ["severity", "season", "condition"]
+    },
+    {
+      "predicate": "AFFECTED_BY",
+      "subject": ["Crop", "Variety"],
+      "object": ["Pest"],
+      "qualifiers": ["season", "condition", "stage"]
+    },
+    {
+      "predicate": "GROWN_IN",
+      "subject": ["Crop", "Variety"],
+      "object": ["Region"],
+      "qualifiers": ["season", "condition"]
+    },
+    {
+      "predicate": "REQUIRES_TREATMENT",
+      "subject": ["Crop", "Variety"],
+      "object": ["Pest"],
+      "qualifiers": ["treatment", "condition", "stage"]
+    }
+  ],
+  "properties": [
+    {"predicate": "growth_duration", "unit": "days", "kind": "numeric"},
+    {"predicate": "plant_height", "unit": "cm", "kind": "numeric"},
+    {"predicate": "yield_amount", "unit": "t/ha", "kind": "numeric"},
+    {"predicate": "crossbred_from", "unit": "text", "kind": "display"},
+    {"predicate": "grain_quality", "unit": "text", "kind": "categorical"},
+    {"predicate": "salt_tolerance", "unit": "text", "kind": "categorical"},
+    {"predicate": "drought_tolerance", "unit": "text", "kind": "categorical"}
+  ],
+  "filterable_properties": ["growth_duration", "plant_height", "yield_amount"],
+  "categorical_properties": ["grain_quality", "salt_tolerance", "drought_tolerance"],
+  "qualifiers": [
+    "season",
+    "condition",
+    "stage",
+    "unit",
+    "basis",
+    "role",
+    "severity",
+    "treatment",
+    "source_scope"
+  ],
+  "query_only_aliases": {
+    "relationships": {
+      "HAS_PARENT": "CROSSBRED_FROM",
+      "PARENT_OF": "CROSSBRED_FROM"
+    },
+    "properties": {
+      "height": "plant_height",
+      "maturity": "growth_duration",
+      "duration": "growth_duration",
+      "yield": "yield_amount"
+    },
+    "legacy_relationship_requires_resolved": true
+  },
+  "supervisor_mapping": {
+    "THUOC_LOAI": "HAS_VARIETY (inverse)",
+    "KHANG_TOT_VOI": "RESISTANT_TO",
+    "BI_TAN_CONG_BOI": "AFFECTED_BY",
+    "CO_XUAT_XU_TU": "GROWN_IN|EVOLVED_FROM",
+    "THUOC_HO": "BELONGS_TO",
+    "DIEU_TRI_BANG": "REQUIRES_TREATMENT"
+  }
+}

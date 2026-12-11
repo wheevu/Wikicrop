@@ -32,7 +32,7 @@ class CurrentEvidenceGateIntegrationTest extends MediaWikiIntegrationTestCase {
 	protected function tearDown(): void {
 		if ( $this->queueCreated ) {
 			$this->gateDb->query(
-				'DROP TABLE ' . $this->gateDb->tableName( 'approve_queue' ),
+				'DROP TABLE IF EXISTS ' . $this->gateDb->tableName( 'approve_queue' ),
 				__METHOD__
 			);
 		}
@@ -259,6 +259,10 @@ class CurrentEvidenceGateIntegrationTest extends MediaWikiIntegrationTestCase {
 	}
 
 	private function createQueueFixture(): void {
+		$this->gateDb->query(
+			'DROP TABLE IF EXISTS ' . $this->gateDb->tableName( 'approve_queue' ),
+			__METHOD__
+		);
 		$this->gateDb->query(
 			'CREATE TEMPORARY TABLE ' . $this->gateDb->tableName( 'approve_queue' ) . ' '
 			. '(aq_page_id INT NOT NULL, aq_revision_id INT NOT NULL, '

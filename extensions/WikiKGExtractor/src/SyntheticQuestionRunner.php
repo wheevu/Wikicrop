@@ -9,6 +9,7 @@ use Throwable;
 
 /** Runs only server-owned questions against the disposable connected demo. */
 class SyntheticQuestionRunner {
+	protected const CATALOG_VERSION = 'wikikg.synthetic-questions.v1';
 	private const MAX_FILE_BYTES = 1048576;
 	private const MAX_CATALOG_BYTES = 65536;
 	private const TIMEOUT_SECONDS = 30;
@@ -65,7 +66,7 @@ class SyntheticQuestionRunner {
 				'/usr/local/bin/python3', $repo . '/extensions/WikiKGExtractor/tools/offline_answer.py',
 				'--manifest', $manifestPath, '--request', $requestPath, '--output', $resultPath,
 				'--actor', $authority->getUser()->getName(), '--wiki-root', $repo,
-				'--document-root', $web, '--offline-only', '--synthetic-only', '--audience', 'actor-only',
+				'--document-root', $web, '--offline-only', ...$this->scopeArguments(), '--audience', 'actor-only',
 				'--graph-uri', 'bolt://127.0.0.1:7687', '--graph-user', 'neo4j',
 				'--graph-password-file', $directory . '/graph-password', '--php', '/usr/local/bin/php' ];
 			$exitCode = $this->invokeProcess( $argv, $stdoutPath, $stderrPath );
@@ -91,6 +92,10 @@ class SyntheticQuestionRunner {
 		} catch ( Throwable $exception ) {
 			return $this->failure( 'question_unavailable' );
 		}
+	}
+
+	protected function scopeArguments(): array {
+		return [ '--synthetic-only' ];
 	}
 
 	/** Test seam: production always uses proc_open with an argv array and no shell. */
@@ -247,7 +252,7 @@ class SyntheticQuestionRunner {
 	private function readCatalog(): array {
 		$catalog = $this->readJsonFile( $this->directory() . '/questions.json', self::MAX_CATALOG_BYTES, 0600 );
 		if ( !$this->exactKeys( $catalog, [ 'version', 'questions' ] )
-			|| $catalog['version'] !== 'wikikg.synthetic-questions.v1'
+			|| $catalog['version'] !== static::CATALOG_VERSION
 			|| !is_array( $catalog['questions'] ) || !array_is_list( $catalog['questions'] )
 			|| count( $catalog['questions'] ) < 1 || count( $catalog['questions'] ) > 20
 		) {
@@ -494,7 +499,7 @@ class SyntheticQuestionRunner {
 			&& is_string( $subject['crop_id'] ?? null ) && $subject['crop_id'] !== '';
 	}
 
-	private function newGate(): CurrentEvidenceGate {
+	protected function newGate(): CurrentEvidenceGate {
 		return new CurrentEvidenceGate( new ClaimReviewStore( MediaWikiServices::getInstance()->getConnectionProvider() ) );
 	}
 
@@ -524,14 +529,14 @@ class SyntheticQuestionRunner {
 		return $value;
 	}
 
-	private function assertPrivateFile( string $path, int $mode ): void {
+	protected function assertPrivateFile( string $path, int $mode ): void {
 		clearstatcache( true, $path );
 		if ( is_link( $path ) || !is_file( $path ) || fileowner( $path ) !== posix_geteuid()
 			|| ( fileperms( $path ) & 07777 ) !== $mode
 		) { throw new RuntimeException( 'Private file refused.' ); }
 	}
 
-	private function assertDirectory( string $path, int $mode ): void {
+	protected function assertDirectory( string $path, int $mode ): void {
 		if ( is_link( $path ) || !is_dir( $path ) || realpath( $path ) !== $path
 			|| fileowner( $path ) !== posix_geteuid() || ( fileperms( $path ) & 07777 ) !== $mode
 		) { throw new RuntimeException( 'Private directory refused.' ); }

@@ -1,0 +1,36 @@
+# Isolated Full-Product compose overlay (keeps wikicrop-week11 intact).
+services:
+  wiki:
+    build:
+      context: ..
+      dockerfile: deploy/wiki/Dockerfile.full
+    image: wikicrop-full-wiki:latest
+    ports: !override
+      - "127.0.0.1:${WIKI_FULL_PORT:-8092}:80"
+    volumes: !override
+      - ./private/LocalSettings.full.php:/var/www/html/w/LocalSettings.php:ro
+      - ./private/full-images:/var/www/html/w/images
+      - ./private/full-cache:/var/www/html/w/cache
+      - ./private:/private/wikicrop
+    environment:
+      WIKI_SERVER: http://127.0.0.1:${WIKI_FULL_PORT:-8092}
+
+  assistant:
+    image: wikicrop-full-assistant:latest
+    networks: [internal, gemini-egress]
+
+networks:
+  internal:
+    internal: true
+    ipam:
+      config: !override
+        - subnet: 10.95.0.0/24
+  edge:
+    ipam:
+      config: !override
+        - subnet: 10.95.1.0/24
+  gemini-egress:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: ${WIKI_GEMINI_EGRESS_SUBNET:-10.95.2.0/28}

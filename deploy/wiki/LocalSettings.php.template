@@ -1,0 +1,77 @@
+<?php
+/**
+ * Week-11 local demo settings. This file is mounted read-only at
+ * /var/www/html/w/LocalSettings.php. It reads secrets from the environment.
+ */
+if ( !defined( 'MEDIAWIKI' ) ) {
+	exit;
+}
+
+$wgServer = getenv( 'WIKI_SERVER' ) ?: 'http://127.0.0.1:8080';
+$wgScriptPath = '/w';
+$wgArticlePath = '/w/index.php?title=$1';
+$wgUsePathInfo = false;
+
+$wgDBtype = 'mysql';
+$wgDBserver = getenv( 'WIKI_DB_HOST' ) ?: 'db';
+$wgDBname = getenv( 'WIKI_DB_NAME' ) ?: 'wikicrop';
+$wgDBuser = getenv( 'WIKI_DB_USER' ) ?: 'wikicrop';
+$wgDBpassword = getenv( 'WIKI_DB_PASSWORD' ) ?: '';
+$wgDBprefix = '';
+
+$wgSecretKey = getenv( 'WIKI_SECRET_KEY' ) ?: '';
+$wgUpgradeKey = getenv( 'WIKI_UPGRADE_KEY' ) ?: '';
+
+$wgRawHtml = false;
+$wgShowExceptionDetails = false;
+$wgShowDBErrorBacktrace = false;
+$wgEnableUploads = false;
+
+wfLoadSkin( 'Vector' );
+$wgDefaultSkin = 'vector-2022';
+$wgGroupPermissions['*']['read'] = true;
+$wgGroupPermissions['*']['edit'] = false;
+$wgGroupPermissions['user']['read'] = true;
+$wgGroupPermissions['user']['edit'] = false;
+$wgGroupPermissions['user']['wikikgextractor-view'] = true;
+$wgGroupPermissions['sysop']['read'] = true;
+$wgGroupPermissions['sysop']['edit'] = true;
+$wgGroupPermissions['sysop']['wikikgextractor-review'] = true;
+$wgGroupPermissions['sysop']['wikikgextractor-view'] = true;
+
+$wgMainCacheType = CACHE_NONE;
+$wgMessageCacheType = CACHE_NONE;
+$wgParserCacheType = CACHE_NONE;
+$wgJobRunRate = 0;
+$wgCacheDirectory = '/var/www/html/w/cache';
+
+// D2 opt-in: set WIKI_ENABLE_WIKIKG=1 in deploy/.env to load the extractor and
+// its review page. 0 leaves a plain MediaWiki. PHP treats the string "0" as
+// false, so compare the literal value instead of falling back on it.
+$wikiKGExtractorToggle = getenv( 'WIKI_ENABLE_WIKIKG' );
+if ( $wikiKGExtractorToggle === false || $wikiKGExtractorToggle === '' ) {
+	$wikiKGExtractorToggle = '1';
+}
+if ( $wikiKGExtractorToggle === '1' ) {
+	wfLoadExtension( 'WikiKGExtractor' );
+	$wgWikiKGExtractorEnableKG = false;
+	$wgWikiKGExtractorPushToNeo4j = false;
+	$wgWikiKGExtractorOutputDirectory = '/private/wikicrop/exports';
+	$wgWikiKGExtractorOutputBaseUrl = '';
+	$wgWikiKGExtractorPythonCommand = '/usr/local/bin/python3';
+	$wgWikiKGExtractorGeminiApiKey = getenv( 'GEMINI_API_KEY' ) ?: '';
+	$wgWikiKGAssistantUrl = getenv( 'ASSISTANT_URL' ) ?: 'http://assistant:8000/ask';
+}
+
+// Same-origin WikiChatbot connected to POST /w/rest.php/wikikg/v1/ask
+$wikiChatbotToggle = getenv( 'WIKI_ENABLE_CHATBOT' );
+if ( $wikiChatbotToggle === false || $wikiChatbotToggle === '' ) {
+	$wikiChatbotToggle = '1';
+}
+if ( $wikiChatbotToggle === '1' ) {
+	wfLoadExtension( 'WikiChatbot' );
+	$wgWikiChatbotEnabled = true;
+	$wgWikiChatbotApiUrl = $wgScriptPath . '/rest.php/wikikg/v1/ask';
+} else {
+	$wgWikiChatbotEnabled = false;
+}

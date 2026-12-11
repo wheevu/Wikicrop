@@ -15,7 +15,7 @@ import jsonschema
 import qualifier_scope as scope_policy
 import reviewed_projection as projection
 
-SEMANTIC_VERSION = "wikikg.reviewed-query.v2"
+SEMANTIC_VERSION = "wikikg.reviewed-query.v3"
 MAX_CLAIMS = 5000
 MAX_AUTHORIZED_CLAIMS = 100
 MAX_PATHS = 100
@@ -171,6 +171,7 @@ def _relation_transition(predicate: str, source: dict[str, Any], target: dict[st
     allowed = {
         "HAS_VARIETY": ("Crop", "Variety"),
         "HAS_PARENT": ("Variety", "Variety"),
+        "CROSSBRED_FROM": ("Variety", "Variety"),
         "PARENT_OF": ("Variety", "Variety"),
         "RESISTANT_TO": ("Variety", "Pest"),
         "SUSCEPTIBLE_TO": ("Variety", "Pest"),
@@ -188,6 +189,8 @@ def _relationship_identity_eligible(claim: dict[str, Any]) -> bool:
     if not _relation_transition(predicate, source, target) or _is_unknown(target):
         return False
     resolved = claim.get("qualifiers", {}).get("resolved")
+    # CROSSBRED_FROM carries an explicit source-label parent. The entity
+    # registry is a post-defense gate, so it is not keyed on `resolved`.
     if predicate in {"HAS_PARENT", "PARENT_OF"}:
         return resolved is True
     return resolved is not False
@@ -209,7 +212,7 @@ def _validate_request(request: Any, schema: dict[str, Any]) -> None:
                 raise QueryError("entity text too long")
     for item in request.get("path", []):
         if item not in {
-            "HAS_VARIETY", "HAS_PARENT", "PARENT_OF", "RESISTANT_TO",
+            "HAS_VARIETY", "HAS_PARENT", "PARENT_OF", "CROSSBRED_FROM", "RESISTANT_TO",
             "SUSCEPTIBLE_TO", "AFFECTED_BY",
         }:
             raise QueryError("unknown path predicate")
@@ -614,7 +617,7 @@ def query(document: dict[str, Any], request: dict[str, Any], authorizer: Callabl
     if isinstance(request, dict):
         request = copy.deepcopy(request)
         request.setdefault("purpose", "evidence")
-    schema_path = Path(__file__).resolve().parents[1] / "schema" / "reviewed-query.v2.schema.json"
+    schema_path = Path(__file__).resolve().parents[1] / "schema" / "reviewed-query.v3.schema.json"
     try:
         schema = json.loads(schema_path.read_text(encoding="utf-8"))
         _validate_request(request, schema)

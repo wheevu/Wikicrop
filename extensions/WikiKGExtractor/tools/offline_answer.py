@@ -440,8 +440,10 @@ def main(argv: list[str] | None = None) -> int:
                 or any(ord(c) < 32 for c in args.actor)):
             raise OfflineError("invalid_arguments")
         graph_mode = args.graph_uri is not None or args.graph_password_file is not None
-        if graph_mode and (not args.synthetic_only or not args.offline_only or args.audience != "actor-only"
-                           or not args.graph_uri or not args.graph_password_file or args.corpus_manifest):
+        # argparse requires exactly one scope. Development scope is pinned and
+        # reauthorized by the same PHP bridge as non-graph offline questions.
+        if graph_mode and (not args.offline_only or args.audience != "actor-only"
+                            or not args.graph_uri or not args.graph_password_file):
             raise OfflineError("invalid_arguments")
         try:
             require_owned_group_support()

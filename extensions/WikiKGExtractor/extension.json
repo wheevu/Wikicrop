@@ -1,6 +1,6 @@
 {
   "name": "WikiKGExtractor",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "author": [
     "Mach Gia Han"
   ],
@@ -22,13 +22,24 @@
     "WikiKGExtractor": "MediaWiki\\Extension\\WikiKGExtractor\\SpecialWikiKGExtractor",
     "WikiKGReview": "MediaWiki\\Extension\\WikiKGExtractor\\SpecialWikiKGReview",
     "WikiKGReviewedGraph": "MediaWiki\\Extension\\WikiKGExtractor\\SpecialWikiKGReviewedGraph",
-    "WikiKGSyntheticQuestions": "MediaWiki\\Extension\\WikiKGExtractor\\SpecialWikiKGSyntheticQuestions"
+    "WikiKGGraph": "MediaWiki\\Extension\\WikiKGExtractor\\SpecialWikiKGGraph",
+    "WikiKGSyntheticQuestions": "MediaWiki\\Extension\\WikiKGExtractor\\SpecialWikiKGSyntheticQuestions",
+    "WikiKGDevelopmentQuestions": "MediaWiki\\Extension\\WikiKGExtractor\\SpecialWikiKGDevelopmentQuestions",
+    "WikiKGAsk": "MediaWiki\\Extension\\WikiKGExtractor\\SpecialWikiKGAsk"
   },
+  "RestRoutes": [
+    {
+      "path": "/wikikg/v1/ask",
+      "method": "POST",
+      "class": "MediaWiki\\Extension\\WikiKGExtractor\\Rest\\AskHandler"
+    }
+  ],
   "ExtensionMessagesFiles": {
     "WikiKGExtractorAlias": "WikiKGExtractor.alias.php"
   },
   "Hooks": {
     "SkinBuildSidebar": "MediaWiki\\Extension\\WikiKGExtractor\\Hooks::onSkinBuildSidebar",
+    "BeforePageDisplay": "MediaWiki\\Extension\\WikiKGExtractor\\Hooks::onBeforePageDisplay",
     "LoadExtensionSchemaUpdates": "schema"
   },
   "HookHandlers": {
@@ -68,6 +79,14 @@
       "dependencies": [
         "ext.wikikg.cytoscape"
       ]
+    },
+    "ext.wikikg.panel": {
+      "scripts": [
+        "wikikg.panel.js"
+      ],
+      "styles": [
+        "wikikg.panel.css"
+      ]
     }
   },
   "ForeignResourcesDir": "resources/lib",
@@ -83,17 +102,28 @@
   },
   "AvailableRights": [
     "wikikgextractor-run",
-    "wikikgextractor-review"
+    "wikikgextractor-review",
+    "wikikgextractor-view"
   ],
   "GroupPermissions": {
     "user": {
-      "wikikgextractor-run": true
+      "wikikgextractor-view": true
     },
     "sysop": {
-      "wikikgextractor-review": true
+      "wikikgextractor-run": true,
+      "wikikgextractor-review": true,
+      "wikikgextractor-view": true
     }
   },
   "config": {
+    "WikiKGAssistantUrl": {
+      "value": "http://assistant:8000/ask",
+      "description": "Internal GraphRAG assistant FastAPI endpoint called after in-process CurrentEvidenceGate authorization."
+    },
+    "WikiKGDevelopmentQuestionsEnabled": {
+      "value": false,
+      "description": "Enable actor-only questions in the isolated pinned development SQLite runtime. Does not authorize review decisions or production use."
+    },
     "WikiKGSyntheticQuestionsEnabled": {
       "value": false,
       "description": "Enable the reviewer-only connected question demonstration, guarded separately to a disposable synthetic SQLite wiki. Not a production assistant."

@@ -55,12 +55,16 @@ final class OfflineDevelopmentScope {
 		}
 		$selection = $manifest['selection'];
 		$counts = $manifest['counts'];
+		$purpose = $manifest['purpose'] ?? 'development';
+		if ( !is_string( $purpose ) || !in_array( $purpose, [ 'development', 'demo' ], true ) ) {
+			throw new RuntimeException( 'Corpus purpose is invalid.' );
+		}
+		$isDemo = $purpose === 'demo';
 		if ( !is_string( $selection['method'] ?? null ) || !is_string( $selection['strata'] ?? null )
 			|| !is_string( $selection['seed'] ?? null )
 			|| !is_string( $selection['heldout_exclusion_policy'] ?? null )
 			|| !is_int( $selection['sample_size'] ?? null ) || $selection['sample_size'] < 2
 			|| !is_int( $selection['dev_size'] ?? null ) || $selection['dev_size'] < 1
-			|| !is_int( $selection['test_size'] ?? null ) || $selection['test_size'] < 1
 			|| !is_array( $selection['previously_observed_titles'] ?? null )
 			|| !array_is_list( $selection['previously_observed_titles'] )
 			|| !is_int( $counts['discovered'] ?? null ) || $counts['discovered'] < 0
@@ -68,6 +72,13 @@ final class OfflineDevelopmentScope {
 			|| !is_int( $counts['selected'] ?? null ) || $counts['selected'] < 0
 		) {
 			throw new RuntimeException( 'Development corpus selection or count metadata is invalid.' );
+		}
+		// A demo manifest authorizes displayed pages only and must claim no held-out page.
+		// The default development manifest keeps the original test-split requirement.
+		if ( !is_int( $selection['test_size'] ?? null )
+			|| ( $isDemo ? $selection['test_size'] !== 0 : $selection['test_size'] < 1 )
+		) {
+			throw new RuntimeException( 'Corpus test split is invalid for its purpose.' );
 		}
 		foreach ( $selection['previously_observed_titles'] as $title ) {
 			if ( !is_string( $title ) || trim( $title ) === '' ) {
@@ -106,6 +117,9 @@ final class OfflineDevelopmentScope {
 				) {
 					throw new RuntimeException( 'Selected page metadata is inconsistent with its split.' );
 				}
+			}
+			if ( $isDemo && $page['split'] === 'test' ) {
+				throw new RuntimeException( 'A demo corpus must not claim a held-out page.' );
 			}
 			if ( !$page['eligible_for_heldout']
 				&& ( !is_string( $page['heldout_exclusion_reason'] ?? null )

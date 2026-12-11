@@ -74,10 +74,67 @@ CREATE TABLE /*_*/wikikg_review_event (
   wikikg_status VARBINARY(8) NOT NULL,
   wikikg_reason BLOB NOT NULL,
   wikikg_timestamp BINARY(14) NOT NULL,
+  wikikg_flags BLOB DEFAULT NULL,
   INDEX wikikg_review_reviewer_timestamp (
     wikikg_reviewer_id, wikikg_timestamp
   ),
   PRIMARY KEY(
     wikikg_snapshot_id, wikikg_version
+  )
+) /*$wgDBTableOptions*/;
+
+
+CREATE TABLE /*_*/wikikg_entity (
+  wikikg_entity_id VARCHAR(128) NOT NULL,
+  wikikg_entity_type VARCHAR(16) NOT NULL,
+  wikikg_canonical_label BLOB NOT NULL,
+  wikikg_crop_id VARCHAR(128) DEFAULT NULL,
+  wikikg_status VARCHAR(16) NOT NULL,
+  wikikg_created BINARY(14) NOT NULL,
+  wikikg_updated BINARY(14) NOT NULL,
+  INDEX wikikg_entity_type_status (
+    wikikg_entity_type, wikikg_status
+  ),
+  PRIMARY KEY(wikikg_entity_id)
+) /*$wgDBTableOptions*/;
+
+
+CREATE TABLE /*_*/wikikg_entity_alias (
+  wikikg_alias_id CHAR(64) NOT NULL,
+  wikikg_entity_id VARCHAR(128) NOT NULL,
+  wikikg_alias BLOB NOT NULL,
+  wikikg_alias_source VARCHAR(32) NOT NULL,
+  wikikg_status VARCHAR(16) NOT NULL,
+  wikikg_reviewer_id INT UNSIGNED DEFAULT NULL,
+  wikikg_timestamp BINARY(14) NOT NULL,
+  INDEX wikikg_entity_alias_entity (wikikg_entity_id, wikikg_status),
+  PRIMARY KEY(wikikg_alias_id)
+) /*$wgDBTableOptions*/;
+
+
+CREATE TABLE /*_*/wikikg_release (
+  wikikg_release_id CHAR(64) NOT NULL,
+  wikikg_snapshot_count INT UNSIGNED NOT NULL,
+  wikikg_source_watermark CHAR(64) NOT NULL,
+  wikikg_entity_watermark INT UNSIGNED NOT NULL,
+  wikikg_claim_count INT UNSIGNED NOT NULL,
+  wikikg_manifest BLOB NOT NULL,
+  wikikg_created_by INT UNSIGNED NOT NULL,
+  wikikg_created BINARY(14) NOT NULL,
+  wikikg_status VARCHAR(16) NOT NULL,
+  INDEX wikikg_release_status_created (wikikg_status, wikikg_created),
+  PRIMARY KEY(wikikg_release_id)
+) /*$wgDBTableOptions*/;
+
+
+CREATE TABLE /*_*/wikikg_release_claim (
+  wikikg_release_id CHAR(64) NOT NULL,
+  wikikg_snapshot_id CHAR(64) NOT NULL,
+  wikikg_snapshot_hash CHAR(64) NOT NULL,
+  wikikg_claim_id CHAR(64) NOT NULL,
+  wikikg_review_version INT UNSIGNED NOT NULL,
+  INDEX wikikg_release_claim_snapshot (wikikg_snapshot_id),
+  PRIMARY KEY(
+    wikikg_release_id, wikikg_snapshot_id
   )
 ) /*$wgDBTableOptions*/;

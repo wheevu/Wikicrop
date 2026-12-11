@@ -26,7 +26,7 @@ class ClaimReviewSchemaHooksTest extends MediaWikiUnitTestCase {
 		$updater = $this->createMock( DatabaseUpdater::class );
 		$updater->method( 'getDB' )->willReturn( $database );
 		$registeredTables = [];
-		$updater->expects( $this->exactly( 5 ) )
+		$updater->expects( $this->exactly( 9 ) )
 			->method( 'addExtensionTable' )
 			->willReturnCallback( static function ( string $table, string $path ) use ( &$registeredTables ): void {
 				$registeredTables[] = [ $table, $path ];
@@ -36,6 +36,10 @@ class ClaimReviewSchemaHooksTest extends MediaWikiUnitTestCase {
 			[ 'wikikg_snapshot', 'wikikg_snapshot_created' ],
 			[ 'wikikg_evidence', 'wikikg_evidence_revision' ],
 			[ 'wikikg_review_event', 'wikikg_review_reviewer_timestamp' ],
+			[ 'wikikg_entity', 'wikikg_entity_type_status' ],
+			[ 'wikikg_entity_alias', 'wikikg_entity_alias_entity' ],
+			[ 'wikikg_release', 'wikikg_release_status_created' ],
+			[ 'wikikg_release_claim', 'wikikg_release_claim_snapshot' ],
 		] : [];
 		$updater->expects( $this->exactly( count( $expectedIndexes ) ) )
 			->method( 'addExtensionIndex' )
@@ -54,6 +58,10 @@ class ClaimReviewSchemaHooksTest extends MediaWikiUnitTestCase {
 			'wikikg_claim',
 			'wikikg_evidence',
 			'wikikg_review_event',
+			'wikikg_entity',
+			'wikikg_entity_alias',
+			'wikikg_release',
+			'wikikg_release_claim',
 		];
 		$expectedTables = array_map(
 			static fn ( string $table ): array => [ $table, "$schemaDir/$table-generated.sql" ],

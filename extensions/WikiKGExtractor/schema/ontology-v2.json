@@ -1,0 +1,176 @@
+{
+  "$schema": "https://wikicrop.local/schema/ontology-v2.schema.json",
+  "schema_version": "wikikg.ontology.v2",
+  "ontology_version": "2.0",
+  "supersedes": "extensions/WikiKGExtractor/schema/ontology-v1.json",
+  "entity_classes": [
+    "Taxonomy",
+    "Crop",
+    "Species",
+    "Ancestor",
+    "Subgroup",
+    "Variety",
+    "Region",
+    "Breeder",
+    "Pest"
+  ],
+  "id_prefixes": {
+    "Taxonomy": "taxon:",
+    "Crop": "crop:",
+    "Species": "species:",
+    "Ancestor": "ancestor:",
+    "Subgroup": "subgroup:",
+    "Variety": "variety:",
+    "Region": "region:",
+    "Breeder": "breeder:",
+    "Pest": "pest:"
+  },
+  "relationships": [
+    {
+      "predicate": "HAS_GENUS",
+      "subject": ["Taxonomy"],
+      "object": ["Taxonomy"],
+      "qualifiers": []
+    },
+    {
+      "predicate": "TAXON_OF",
+      "subject": ["Taxonomy"],
+      "object": ["Crop"],
+      "qualifiers": []
+    },
+    {
+      "predicate": "HAS_SPECIES",
+      "subject": ["Crop"],
+      "object": ["Species"],
+      "qualifiers": []
+    },
+    {
+      "predicate": "EVOLVED_FROM",
+      "subject": ["Species", "Variety", "Crop"],
+      "object": ["Ancestor", "Variety", "Crop"],
+      "qualifiers": ["condition", "stage"]
+    },
+    {
+      "predicate": "CLASSIFIED_AS",
+      "subject": ["Species"],
+      "object": ["Subgroup"],
+      "qualifiers": []
+    },
+    {
+      "predicate": "HAS_VARIETY",
+      "subject": ["Species", "Crop"],
+      "object": ["Variety"],
+      "qualifiers": []
+    },
+    {
+      "predicate": "ORIGIN_IN",
+      "subject": ["Species", "Variety", "Crop"],
+      "object": ["Region"],
+      "qualifiers": ["condition"]
+    },
+    {
+      "predicate": "GROWN_IN",
+      "subject": ["Species", "Crop", "Variety"],
+      "object": ["Region"],
+      "qualifiers": ["season", "condition"]
+    },
+    {
+      "predicate": "BRED_BY",
+      "subject": ["Variety"],
+      "object": ["Breeder"],
+      "qualifiers": ["role"]
+    },
+    {
+      "predicate": "BELONGS_TO",
+      "subject": ["Variety"],
+      "object": ["Subgroup", "Crop", "Variety"],
+      "qualifiers": ["condition"]
+    },
+    {
+      "predicate": "CROSSBRED_FROM",
+      "subject": ["Variety"],
+      "object": ["Variety"],
+      "qualifiers": ["role"]
+    },
+    {
+      "predicate": "RESISTANT_TO",
+      "subject": ["Variety"],
+      "object": ["Pest"],
+      "qualifiers": ["level", "severity", "season", "condition"]
+    },
+    {
+      "predicate": "SUSCEPTIBLE_TO",
+      "subject": ["Variety"],
+      "object": ["Pest"],
+      "qualifiers": ["level", "severity", "season", "condition"]
+    },
+    {
+      "predicate": "AFFECTED_BY",
+      "subject": ["Crop", "Species", "Variety"],
+      "object": ["Pest"],
+      "qualifiers": ["season", "condition", "stage"]
+    },
+    {
+      "predicate": "REQUIRES_TREATMENT",
+      "subject": ["Crop", "Variety"],
+      "object": ["Pest"],
+      "qualifiers": ["treatment", "condition", "stage"]
+    }
+  ],
+  "properties": [
+    {"predicate": "growth_duration", "unit": "days", "kind": "numeric", "scope": "shared"},
+    {"predicate": "plant_height", "unit": "cm", "kind": "numeric", "scope": "shared"},
+    {"predicate": "yield_amount", "unit": "t/ha", "kind": "numeric", "scope": "shared"},
+    {"predicate": "yield_note", "unit": "text", "kind": "display", "scope": "shared"},
+    {"predicate": "variety_kind", "unit": "text", "kind": "categorical", "scope": "shared"},
+    {"predicate": "release_year", "unit": "year", "kind": "numeric", "scope": "shared"},
+    {"predicate": "crossbred_from", "unit": "text", "kind": "display", "scope": "shared"},
+    {"predicate": "salt_tolerance", "unit": "text", "kind": "categorical", "scope": "shared"},
+    {"predicate": "drought_tolerance", "unit": "text", "kind": "categorical", "scope": "shared"},
+    {"predicate": "grain_quality", "unit": "text", "kind": "categorical", "scope": "rice"},
+    {"predicate": "oil_content", "unit": "%", "kind": "numeric", "scope": "legume"},
+    {"predicate": "protein_content", "unit": "%", "kind": "numeric", "scope": "legume"},
+    {"predicate": "pod_weight_100", "unit": "g", "kind": "numeric", "scope": "legume"},
+    {"predicate": "seed_weight_100", "unit": "g", "kind": "numeric", "scope": "legume"},
+    {"predicate": "kernel_ratio", "unit": "%", "kind": "numeric", "scope": "legume"},
+    {"predicate": "sugar_content", "unit": "% CCS/Pol", "kind": "numeric", "scope": "industrial"},
+    {"predicate": "fruit_weight", "unit": "kg", "kind": "numeric", "scope": "fruit"},
+    {"predicate": "flesh_quality", "unit": "text", "kind": "categorical", "scope": "fruit"},
+    {"predicate": "first_fruiting_year", "unit": "years", "kind": "numeric", "scope": "fruit"},
+    {"predicate": "harvest_duration", "unit": "days", "kind": "numeric", "scope": "fruit"}
+  ],
+  "filterable_properties": [
+    "growth_duration",
+    "plant_height",
+    "yield_amount",
+    "release_year",
+    "oil_content",
+    "protein_content",
+    "pod_weight_100",
+    "seed_weight_100",
+    "kernel_ratio",
+    "sugar_content",
+    "fruit_weight",
+    "first_fruiting_year",
+    "harvest_duration"
+  ],
+  "categorical_properties": [
+    "variety_kind",
+    "grain_quality",
+    "salt_tolerance",
+    "drought_tolerance",
+    "flesh_quality"
+  ],
+  "qualifiers": [
+    "season",
+    "condition",
+    "stage",
+    "unit",
+    "basis",
+    "role",
+    "level",
+    "severity",
+    "treatment",
+    "source_scope"
+  ]
+}

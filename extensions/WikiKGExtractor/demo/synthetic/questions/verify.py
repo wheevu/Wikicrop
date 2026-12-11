@@ -86,8 +86,14 @@ def owned_candidates(root: Path, *, include_stopped: bool = False,
                     raise ValueError("foreign_mount")
             elif name == "graph":
                 marker_mount = mounts.get("/private/wikikg/synthetic-marker", {})
-                if (Path(marker_mount.get("Source", "/")).resolve() != (root / "wiki" / "synthetic-marker").resolve()
-                        or marker_mount.get("RW") is not False or not service.get("NEO4J_AUTH")):
+                marker = (root / "wiki" / "synthetic-marker").resolve()
+                source = marker_mount.get("Source", "")
+                # Docker Desktop on macOS reports file bind mounts through /host_mnt.
+                # Accept only the exact translated marker, never a prefix or relative path.
+                marker_matches = (source == str(marker) or
+                    (sys.platform == "darwin" and source == "/host_mnt" + str(marker)))
+                if (not marker_matches
+                         or marker_mount.get("RW") is not False or not service.get("NEO4J_AUTH")):
                     raise ValueError("foreign_mount")
             else:
                 raise ValueError("foreign_container")
@@ -370,7 +376,7 @@ def _run_browser(root: Path, browser: Path, phase: str, cli: Path) -> None:
     relay = private_json(relay_files[-1])
     parsed_url = urlsplit(relay.get("url", ""))
     if (type(relay.get("pid")) is not int or relay["pid"] < 1
-            or relay.get("container_id") != wiki or parsed_url.scheme != "http:"
+            or relay.get("container_id") != wiki or parsed_url.scheme != "http"
             or parsed_url.hostname != "127.0.0.1" or parsed_url.username or parsed_url.password
             or parsed_url.path != "/w/" or parsed_url.query or parsed_url.fragment):
         raise ValueError("owned_relay_record_invalid")

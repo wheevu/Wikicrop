@@ -65,6 +65,9 @@ class SpecialWikiKGReviewedGraph extends SpecialPage {
 			}
 
 			$graph = ReviewedGraph::build( $visibleReviews );
+			$provider = MediaWikiServices::getInstance()->getConnectionProvider();
+			$staleness = ( new ReleaseStore( $provider ) )
+				->checkStaleness( $store, new EntityRegistryStore( $provider ) );
 		} catch ( Throwable $exception ) {
 			$this->addMessage( 'wikikgreviewedgraph-load-error', 'wikikgreviewedgraph-error' );
 			return;
@@ -76,6 +79,14 @@ class SpecialWikiKGReviewedGraph extends SpecialPage {
 			[ 'class' => 'wikikg-note' ],
 			$this->msg( 'wikikgreviewedgraph-intro' )->text()
 		);
+		if ( $staleness['stale'] ) {
+			$html .= Html::element(
+				'div',
+				[ 'class' => 'wikikg-staleness-banner', 'role' => 'status' ],
+				'Cảnh báo dữ liệu cũ (Stale release): có thay đổi duyệt sau khi phát hành đồ thị hiện hành ('
+				. implode( ', ', $staleness['reasons'] ) . '). Vui lòng xuất/phát hành lại.'
+			);
+		}
 		if ( !$graph['property_claims'] && !$graph['relationship_claims'] ) {
 			$html .= Html::element(
 				'p',

@@ -2,7 +2,8 @@
 
 Status: experimental implementation draft, verified on synthetic fixtures on 2026-10-08. This is not ontology approval, a schema freeze, scientific validation, or deployment authorization.
 
-`reviewed-query.v2.schema.json` defines an experimental request contract over the immutable reviewed-projection v1 manifest.
+`reviewed-query.v3.schema.json` defines the active experimental request contract over the immutable reviewed-projection v1 manifest.
+`reviewed-query.v2.schema.json` remains accepted for requests that do not use `CROSSBRED_FROM`.
 The query engine reauthorizes the exact canonical claim payload before and after interpretation.
 It does not modify claims or provide unrestricted graph queries.
 

@@ -22,6 +22,7 @@ final class ClaimReviewStore {
 	private const MAX_SEMANTIC_BYTES = 65530;
 	private const MAX_SPAN_BYTES = 40000;
 	private const MAX_REASON_BYTES = 4096;
+	private const MAX_FLAGS_BYTES = 4096;
 	private const MAX_TEXT_BYTES = 4096;
 	private const MAX_TITLE_BYTES = 512;
 	private const MAX_SNAPSHOT_PAYLOAD_BYTES = 5242880;
@@ -152,7 +153,7 @@ final class ClaimReviewStore {
 				}
 
 				$latest = $db->newSelectQueryBuilder()
-					->select( [ 'wikikg_version' ] )
+					->select( [ 'wikikg_version', 'wikikg_flags' ] )
 					->from( 'wikikg_review_event' )
 					->where( [ 'wikikg_snapshot_id' => $snapshotId ] )
 					->orderBy( 'wikikg_version', 'DESC' )
@@ -163,6 +164,21 @@ final class ClaimReviewStore {
 					return null;
 				}
 
+				if ( $status === 'approved' ) {
+					$claimRow = $db->newSelectQueryBuilder()
+						->select( [ 'wikikg_semantic_data' ] )
+						->from( 'wikikg_claim' )
+						->where( [ 'wikikg_snapshot_id' => $snapshotId ] )
+						->fetchRow();
+					$semantic = $claimRow
+						? json_decode( (string)$claimRow->wikikg_semantic_data, true )
+						: null;
+					$unresolved = self::unresolvedParentLabel( is_array( $semantic ) ? $semantic : [] );
+					if ( $unresolved !== null ) {
+						throw new InvalidArgumentException( 'Parent label is unresolved: ' . $unresolved );
+					}
+				}
+
 				$event = [
 					'wikikg_snapshot_id' => $snapshotId,
 					'wikikg_version' => $expectedVersion + 1,
@@ -170,6 +186,7 @@ final class ClaimReviewStore {
 					'wikikg_status' => $status,
 					'wikikg_reason' => $reason,
 					'wikikg_timestamp' => wfTimestampNow(),
+					'wikikg_flags' => $latest->wikikg_flags ?? null,
 				];
 				$db->newInsertQueryBuilder()
 					->insertInto( 'wikikg_review_event' )
@@ -183,6 +200,198 @@ final class ClaimReviewStore {
 					return null;
 				}
 
+				return $this->formatEvent( (object)$event );
+			},
+			IDatabase::ATOMIC_CANCELABLE
+		);
+	}
+
+
+	/**
+	 * Build the bounded flag payload for a second-review request.
+	 */
+	public static function secondReviewFlags( int $reviewerId, string $reason, string $timestamp ): array {
+		return [
+			'second_review' => [
+				'requested_by' => $reviewerId,
+				'reason' => $reason,
+				'requested_at' => $timestamp,
+			],
+		];
+	}
+
+	/**
+	 * Encode bounded flag JSON. Null or empty flags mean "no flag set".
+	 */
+	public static function encodeFlags( ?array $flags ): ?string {
+		if ( $flags === null || $flags === [] ) {
+			return null;
+		}
+		$json = json_encode(
+			$flags,
+			JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
+		);
+		if ( strlen( $json ) > self::MAX_FLAGS_BYTES ) {
+			throw new InvalidArgumentException( 'Review flags are too large.' );
+		}
+		return $json;
+	}
+
+	/**
+	 * Decode flags defensively; corrupt history is treated as no flag.
+	 */
+	public static function decodeFlags( ?string $json ): ?array {
+		if ( $json === null || $json === '' ) {
+			return null;
+		}
+		try {
+			$decoded = json_decode( $json, true, 16, JSON_THROW_ON_ERROR );
+		} catch ( JsonException $exception ) {
+			return null;
+		}
+		return is_array( $decoded ) ? $decoded : null;
+	}
+
+	/**
+	 * Return the unresolved parent label, or null when the claim is not a
+	 * parent edge or its label is a concrete variety label.
+	 *
+	 * The registry check is post-defense. This blocks the labels the
+	 * deterministic worker can still see in imported data: empty, the unknown
+	 * marker, and generic quantifier phrases.
+	 */
+	public static function unresolvedParentLabel( array $claim ): ?string {
+		if ( ( $claim['predicate'] ?? null ) !== 'CROSSBRED_FROM' ) {
+			return null;
+		}
+		$object = $claim['object'] ?? null;
+		$id = is_array( $object ) && is_string( $object['id'] ?? null )
+			? trim( $object['id'] )
+			: '';
+		if ( $id === '' ) {
+			return '';
+		}
+		$key = preg_replace( '/\s+/u', ' ', mb_strtolower( $id, 'UTF-8' ) );
+		if ( in_array( $key, [ 'chưa rõ', 'không rõ', 'chua ro', 'khong ro' ], true ) ) {
+			return $id;
+		}
+		if ( preg_match( '/^(?:một|những|các|một số)\s+/u', $key ) ) {
+			return $id;
+		}
+		if ( str_contains( $key, 'giống lúa bản địa' ) ) {
+			return $id;
+		}
+		return null;
+	}
+
+	/**
+	 * Append a second-review request without changing the review status.
+	 */
+	public function requestSecondReview(
+		string $snapshotId,
+		int $reviewerId,
+		string $reason,
+		int $expectedVersion
+	): ?array {
+		return $this->appendFlagEvent(
+			$snapshotId,
+			$reviewerId,
+			$reason,
+			$expectedVersion,
+			self::secondReviewFlags( $reviewerId, $reason, wfTimestampNow() ),
+			false
+		);
+	}
+
+	/**
+	 * Clear the second-review flag without changing the review status.
+	 */
+	public function clearSecondReview(
+		string $snapshotId,
+		int $reviewerId,
+		string $reason,
+		int $expectedVersion
+	): ?array {
+		return $this->appendFlagEvent(
+			$snapshotId,
+			$reviewerId,
+			$reason,
+			$expectedVersion,
+			null,
+			true
+		);
+	}
+
+	private function appendFlagEvent(
+		string $snapshotId,
+		int $reviewerId,
+		string $reason,
+		int $expectedVersion,
+		?array $flags,
+		bool $requiresFlag
+	): ?array {
+		$this->assertSnapshotId( $snapshotId );
+		if ( $reviewerId < 1 || $reviewerId > self::MAX_DB_UINT ) {
+			throw new InvalidArgumentException( 'Reviewer ID is out of bounds.' );
+		}
+		$this->assertText( $reason, 'Flag reason', self::MAX_REASON_BYTES, false );
+		if ( $expectedVersion < 0 || $expectedVersion >= self::MAX_OFFSET ) {
+			throw new InvalidArgumentException( 'Expected review version is out of bounds.' );
+		}
+		$flagsJson = self::encodeFlags( $flags );
+
+		$dbw = $this->connectionProvider->getPrimaryDatabase();
+		return $dbw->doAtomicSection(
+			__METHOD__,
+			function ( IDatabase $db ) use (
+				$snapshotId,
+				$reviewerId,
+				$reason,
+				$expectedVersion,
+				$flagsJson,
+				$requiresFlag
+			) {
+				$snapshotExists = $db->newSelectQueryBuilder()
+					->select( [ 'wikikg_snapshot_id' ] )
+					->from( 'wikikg_snapshot' )
+					->where( [ 'wikikg_snapshot_id' => $snapshotId ] )
+					->fetchRow();
+				if ( !$snapshotExists ) {
+					return null;
+				}
+				$latest = $db->newSelectQueryBuilder()
+					->select( [ 'wikikg_version', 'wikikg_status', 'wikikg_flags' ] )
+					->from( 'wikikg_review_event' )
+					->where( [ 'wikikg_snapshot_id' => $snapshotId ] )
+					->orderBy( 'wikikg_version', 'DESC' )
+					->limit( 1 )
+					->fetchRow();
+				$currentVersion = $latest ? (int)$latest->wikikg_version : 0;
+				if ( $currentVersion !== $expectedVersion ) {
+					return null;
+				}
+				$currentFlags = self::decodeFlags( $latest->wikikg_flags ?? null );
+				if ( $requiresFlag && !isset( $currentFlags['second_review'] ) ) {
+					return null;
+				}
+				$event = [
+					'wikikg_snapshot_id' => $snapshotId,
+					'wikikg_version' => $expectedVersion + 1,
+					'wikikg_reviewer_id' => $reviewerId,
+					'wikikg_status' => $latest ? (string)$latest->wikikg_status : 'pending',
+					'wikikg_reason' => $reason,
+					'wikikg_timestamp' => wfTimestampNow(),
+					'wikikg_flags' => $flagsJson,
+				];
+				$db->newInsertQueryBuilder()
+					->insertInto( 'wikikg_review_event' )
+					->row( $event )
+					->ignore()
+					->caller( __CLASS__ . '::appendFlagEvent' )
+					->execute();
+				if ( $db->affectedRows() !== 1 ) {
+					return null;
+				}
 				return $this->formatEvent( (object)$event );
 			},
 			IDatabase::ATOMIC_CANCELABLE
@@ -353,6 +562,7 @@ final class ClaimReviewStore {
 				'wikikg_status',
 				'wikikg_reason',
 				'wikikg_timestamp',
+				'wikikg_flags',
 			] )
 			->from( 'wikikg_review_event' )
 			->where( [ 'wikikg_snapshot_id' => $snapshotId ] )
@@ -399,6 +609,7 @@ final class ClaimReviewStore {
 				'wikikg_status',
 				'wikikg_reason',
 				'wikikg_timestamp',
+				'wikikg_flags',
 			] )
 			->from( 'wikikg_review_event' )
 			->where( [ 'wikikg_snapshot_id' => $snapshotId ] )
@@ -493,6 +704,7 @@ final class ClaimReviewStore {
 				'wikikg_status',
 				'wikikg_reason',
 				'wikikg_timestamp',
+				'wikikg_flags',
 			] )
 			->from( 'wikikg_review_event' )
 			->where( [ 'wikikg_snapshot_id' => $snapshotIds ] )
@@ -559,6 +771,149 @@ final class ClaimReviewStore {
 		return $ids;
 	}
 
+	/**
+	 * Return every stored snapshot with its latest review status and version
+	 * in ascending snapshot-ID order using two indexed queries.
+	 *
+	 * @return array<int,array{0:string,1:string,2:int}>
+	 */
+	public function listSnapshotStateTuples(): array {
+		$dbr = $this->connectionProvider->getPrimaryDatabase();
+		$latestBySnapshot = [];
+		foreach ( $dbr->newSelectQueryBuilder()
+			->select( [ 'wikikg_snapshot_id', 'wikikg_status', 'wikikg_version' ] )
+			->from( 'wikikg_review_event' )
+			->orderBy( [ 'wikikg_snapshot_id ASC', 'wikikg_version DESC' ] )
+			->caller( __METHOD__ )
+			->fetchResultSet() as $row
+		) {
+			$sid = (string)$row->wikikg_snapshot_id;
+			if ( !isset( $latestBySnapshot[$sid] ) ) {
+				$latestBySnapshot[$sid] = [ (string)$row->wikikg_status, (int)$row->wikikg_version ];
+			}
+		}
+
+		$tuples = [];
+		foreach ( $dbr->newSelectQueryBuilder()
+			->select( [ 'wikikg_snapshot_id' ] )
+			->from( 'wikikg_snapshot' )
+			->orderBy( 'wikikg_snapshot_id', 'ASC' )
+			->caller( __METHOD__ )
+			->fetchResultSet() as $row
+		) {
+			$sid = (string)$row->wikikg_snapshot_id;
+			$state = $latestBySnapshot[$sid] ?? [ 'pending', 0 ];
+			$tuples[] = [ $sid, $state[0], $state[1] ];
+		}
+		return $tuples;
+	}
+
+	/**
+	 * Return snapshot IDs whose latest review event status is 'approved',
+	 * avoiding full-table reads over pending snapshots.
+	 *
+	 * @return string[]
+	 */
+	public function listApprovedSnapshotIds( int $limit = 500, int $offset = 0 ): array {
+		if ( $limit < 1 || $limit > self::MAX_SNAPSHOT_ID_PAGE_SIZE || $offset < 0 || $offset > 1000000 ) {
+			throw new InvalidArgumentException( 'Approved snapshot list bounds are invalid.' );
+		}
+		$dbr = $this->connectionProvider->getPrimaryDatabase();
+		$seen = [];
+		$approved = [];
+		$skipped = 0;
+		foreach ( $dbr->newSelectQueryBuilder()
+			->select( [ 'wikikg_snapshot_id', 'wikikg_status' ] )
+			->from( 'wikikg_review_event' )
+			->orderBy( [ 'wikikg_snapshot_id ASC', 'wikikg_version DESC' ] )
+			->caller( __METHOD__ )
+			->fetchResultSet() as $row
+		) {
+			$sid = (string)$row->wikikg_snapshot_id;
+			if ( isset( $seen[$sid] ) ) {
+				continue;
+			}
+			$seen[$sid] = true;
+			if ( (string)$row->wikikg_status !== 'approved' ) {
+				continue;
+			}
+			if ( $skipped < $offset ) {
+				$skipped++;
+				continue;
+			}
+			$approved[] = $sid;
+			if ( count( $approved ) >= $limit ) {
+				break;
+			}
+		}
+		return $approved;
+	}
+
+	/**
+	 * Return approved snapshot IDs whose evidence references the given page ID or title.
+	 *
+	 * @return string[]
+	 */
+	public function listApprovedSnapshotIdsForPage(
+		int $pageId,
+		string $pageTitle,
+		int $limit = 100
+	): array {
+		if ( $pageId < 1 || $limit < 1 || $limit > self::MAX_SNAPSHOT_ID_PAGE_SIZE ) {
+			throw new InvalidArgumentException( 'Approved page snapshot bounds are invalid.' );
+		}
+		$dbr = $this->connectionProvider->getPrimaryDatabase();
+		$titleVariants = array_values( array_unique( [
+			$pageTitle,
+			str_replace( ' ', '_', $pageTitle ),
+			str_replace( '_', ' ', $pageTitle ),
+		] ) );
+		$cond = $dbr->makeList( [
+			'wikikg_page_id' => $pageId,
+			'wikikg_page_title' => $titleVariants,
+		], IDatabase::LIST_OR );
+
+		$candidateIds = [];
+		foreach ( $dbr->newSelectQueryBuilder()
+			->select( [ 'wikikg_snapshot_id' ] )
+			->distinct()
+			->from( 'wikikg_evidence' )
+			->where( $cond )
+			->orderBy( 'wikikg_snapshot_id', 'ASC' )
+			->caller( __METHOD__ )
+			->fetchResultSet() as $row
+		) {
+			$candidateIds[] = (string)$row->wikikg_snapshot_id;
+		}
+		if ( !$candidateIds ) {
+			return [];
+		}
+
+		$seen = [];
+		$approved = [];
+		foreach ( $dbr->newSelectQueryBuilder()
+			->select( [ 'wikikg_snapshot_id', 'wikikg_status' ] )
+			->from( 'wikikg_review_event' )
+			->where( [ 'wikikg_snapshot_id' => $candidateIds ] )
+			->orderBy( [ 'wikikg_snapshot_id ASC', 'wikikg_version DESC' ] )
+			->caller( __METHOD__ )
+			->fetchResultSet() as $row
+		) {
+			$sid = (string)$row->wikikg_snapshot_id;
+			if ( isset( $seen[$sid] ) ) {
+				continue;
+			}
+			$seen[$sid] = true;
+			if ( (string)$row->wikikg_status === 'approved' ) {
+				$approved[] = $sid;
+				if ( count( $approved ) >= $limit ) {
+					break;
+				}
+			}
+		}
+		return $approved;
+	}
+
 	/** @param IDatabase $db @param array<int,array<string,mixed>> $rows */
 	private function insertRows( IDatabase $db, string $table, array $rows ): void {
 		foreach ( $rows as $row ) {
@@ -590,13 +945,17 @@ final class ClaimReviewStore {
 		if ( strlen( $this->encodeJson( $document ) ) > self::MAX_SNAPSHOT_PAYLOAD_BYTES ) {
 			throw new InvalidArgumentException( 'Verified document exceeds the payload limit.' );
 		}
-		if ( ( $document['schema_version'] ?? null ) !== '1.0' ) {
+		$schemaVersion = $document['schema_version'] ?? null;
+		if ( !in_array( $schemaVersion, [ '1.0', '2.0' ], true ) ) {
 			throw new InvalidArgumentException( 'Unsupported candidate-claims schema version.' );
 		}
+		$allowedMethods = $schemaVersion === '2.0'
+			? [ 'rules', 'ai', 'hybrid' ]
+			: [ 'rules', 'ai' ];
 
 		$metadata = $document['metadata'] ?? null;
 		if ( !is_array( $metadata )
-			|| !in_array( $metadata['extraction_method'] ?? null, [ 'rules', 'ai' ], true )
+			|| !in_array( $metadata['extraction_method'] ?? null, $allowedMethods, true )
 			|| ( $metadata['review_state'] ?? null ) !== 'pending'
 		) {
 			throw new InvalidArgumentException( 'Candidate metadata is invalid or not pending.' );
@@ -610,6 +969,9 @@ final class ClaimReviewStore {
 			'extraction_method' => $metadata['extraction_method'],
 			'review_state' => 'pending',
 		];
+		if ( $schemaVersion === '2.0' ) {
+			$metadataForStorage['ontology_version'] = '1.0';
+		}
 		$metadataJson = $this->encodeJson( $metadataForStorage );
 		if ( strlen( $metadataJson ) > self::MAX_SNAPSHOT_METADATA_BYTES ) {
 			throw new InvalidArgumentException( 'Snapshot metadata is too large.' );
@@ -673,13 +1035,18 @@ final class ClaimReviewStore {
 			if ( !is_array( $claim ) ) {
 				throw new InvalidArgumentException( 'Claim must be an object.' );
 			}
+			$allowedClaimKeys = [
+				'claim_id', 'snapshot_id', 'claim_type', 'subject', 'predicate',
+				'object', 'value', 'qualifiers', 'evidence',
+				'traceability_complete', 'review',
+			];
+			if ( $schemaVersion === '2.0' ) {
+				$allowedClaimKeys[] = 'extraction_method';
+				$allowedClaimKeys[] = 'extractor_version';
+			}
 			$this->assertAllowedKeys(
 				$claim,
-				[
-					'claim_id', 'snapshot_id', 'claim_type', 'subject', 'predicate',
-					'object', 'value', 'qualifiers', 'evidence',
-					'traceability_complete', 'review',
-				],
+				$allowedClaimKeys,
 				'Claim'
 			);
 			$snapshotId = $this->assertHash( $claim['snapshot_id'] ?? null, 'Snapshot ID' );
@@ -692,6 +1059,7 @@ final class ClaimReviewStore {
 			$snapshots[] = $this->validateClaimSnapshot(
 				$claim,
 				$snapshotId,
+				$schemaVersion,
 				$metadataForStorage,
 				$sourceIndex,
 				$totalEvidence,
@@ -711,6 +1079,7 @@ final class ClaimReviewStore {
 	private function validateClaimSnapshot(
 		array $claim,
 		string $snapshotId,
+		string $schemaVersion,
 		array $metadata,
 		array $sourceIndex,
 		int &$totalEvidence,
@@ -723,13 +1092,23 @@ final class ClaimReviewStore {
 		}
 		$semantic = [
 			'claim_type' => $claimType,
-			'subject' => $this->validateEntity( $claim['subject'] ?? null, 'Claim subject' ),
+			'subject' => $this->validateEntity( $claim['subject'] ?? null, 'Claim subject', $schemaVersion ),
 			'predicate' => $this->assertText(
 				$claim['predicate'] ?? null,
 				'Claim predicate',
 				255
 			),
 		];
+		if ( $schemaVersion === '2.0' ) {
+			$allowedMethods = [ 'rules', 'ai', 'hybrid' ];
+			$claimMethod = $claim['extraction_method'] ?? null;
+			if ( !in_array( $claimMethod, $allowedMethods, true ) ) {
+				throw new InvalidArgumentException( 'Claim extraction method is invalid.' );
+			}
+			$claimVersion = $this->assertText( $claim['extractor_version'] ?? null, 'Claim extractor version', 64 );
+			$semantic['extraction_method'] = $claimMethod;
+			$semantic['extractor_version'] = $claimVersion;
+		}
 		$qualifiers = $claim['qualifiers'] ?? null;
 		if ( !is_array( $qualifiers ) || ( $qualifiers && array_is_list( $qualifiers ) ) ) {
 			throw new InvalidArgumentException( 'Claim qualifiers must be an object.' );
@@ -745,7 +1124,7 @@ final class ClaimReviewStore {
 			throw new InvalidArgumentException( 'Claim type does not match its object/value shape.' );
 		}
 		if ( $hasObject ) {
-			$semantic['object'] = $this->validateEntity( $claim['object'], 'Claim object' );
+			$semantic['object'] = $this->validateEntity( $claim['object'], 'Claim object', $schemaVersion );
 		} else {
 			$semantic['value'] = $this->assertText(
 				$claim['value'],
@@ -816,7 +1195,10 @@ final class ClaimReviewStore {
 				throw new InvalidArgumentException( 'Evidence must match a source page in this document.' );
 			}
 			$method = $evidence['extraction_method'] ?? null;
-			if ( $method !== $metadata['extraction_method'] ) {
+			$allowedEvidenceMethods = $schemaVersion === '2.0' ? [ 'rules', 'ai', 'hybrid' ] : [ $metadata['extraction_method'] ];
+			if ( !in_array( $method, $allowedEvidenceMethods, true )
+				|| ( $schemaVersion === '1.0' && $method !== $metadata['extraction_method'] )
+			) {
 				throw new InvalidArgumentException( 'Evidence extraction method does not match metadata.' );
 			}
 			$evidenceVersion = $this->assertText(
@@ -824,7 +1206,7 @@ final class ClaimReviewStore {
 				'Evidence extractor version',
 				64
 			);
-			if ( $evidenceVersion !== $metadata['extractor_version'] ) {
+			if ( $schemaVersion === '1.0' && $evidenceVersion !== $metadata['extractor_version'] ) {
 				throw new InvalidArgumentException( 'Evidence extractor version does not match metadata.' );
 			}
 			$locationType = $evidence['location_type'] ?? null;
@@ -917,7 +1299,7 @@ final class ClaimReviewStore {
 		}
 
 		$identity = [
-			'schema_version' => '1.0',
+			'schema_version' => $schemaVersion,
 			'metadata' => $metadata,
 			'claim_id' => $claimId,
 			'semantic' => $semantic,
@@ -937,7 +1319,7 @@ final class ClaimReviewStore {
 			'row' => [
 				'wikikg_snapshot_id' => $snapshotId,
 				'wikikg_snapshot_hash' => $snapshotHash,
-				'wikikg_schema_version' => '1.0',
+				'wikikg_schema_version' => $schemaVersion,
 				'wikikg_metadata' => $this->encodeJson( $metadata ),
 				'wikikg_created' => wfTimestampNow(),
 				'wikikg_claim_count' => 1,
@@ -957,19 +1339,28 @@ final class ClaimReviewStore {
 	/**
 	 * @param mixed $entity
 	 * @param string $label
-	 * @return array{type:string,id:string}
+	 * @param string $schemaVersion
+	 * @return array<string,string>
 	 */
-	private function validateEntity( $entity, string $label ): array {
+	private function validateEntity( $entity, string $label, string $schemaVersion = '1.0' ): array {
+		$allowedTypes = $schemaVersion === '2.0'
+			? [ 'Crop', 'Variety', 'Pest', 'Region' ]
+			: [ 'Crop', 'Variety', 'Pest' ];
 		if ( !is_array( $entity )
-			|| !in_array( $entity['type'] ?? null, [ 'Crop', 'Variety', 'Pest' ], true )
+			|| !in_array( $entity['type'] ?? null, $allowedTypes, true )
 		) {
 			throw new InvalidArgumentException( "$label is invalid." );
 		}
-		$this->assertAllowedKeys( $entity, [ 'type', 'id' ], $label );
-		return [
+		$allowedKeys = $schemaVersion === '2.0' ? [ 'type', 'id', 'label' ] : [ 'type', 'id' ];
+		$this->assertAllowedKeys( $entity, $allowedKeys, $label );
+		$result = [
 			'type' => $entity['type'],
 			'id' => $this->assertText( $entity['id'] ?? null, "$label ID", 512 ),
 		];
+		if ( $schemaVersion === '2.0' && array_key_exists( 'label', $entity ) ) {
+			$result['label'] = $this->assertText( $entity['label'], "$label display label", 512 );
+		}
+		return $result;
 	}
 
 	/**
@@ -1138,6 +1529,7 @@ final class ClaimReviewStore {
 			'status' => (string)$row->wikikg_status,
 			'reason' => (string)$row->wikikg_reason,
 			'timestamp' => (string)$row->wikikg_timestamp,
+			'flags' => self::decodeFlags( $row->wikikg_flags ?? null ),
 		];
 	}
 
@@ -1156,6 +1548,7 @@ final class ClaimReviewStore {
 			'status' => 'pending',
 			'reason' => null,
 			'timestamp' => null,
+			'flags' => null,
 		];
 	}
 }

@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wikicrop.local/schema/reviewed-query.v4.schema.json",
+  "title": "WikiKG reviewed query contract v4 (Full Ontology v1)",
+  "$defs": {
+    "entity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "crop_id"],
+      "properties": {
+        "type": {"enum": ["Crop", "Variety", "Pest", "Region"]},
+        "id": {"type": "string", "minLength": 1, "maxLength": 512},
+        "name": {"type": "string", "minLength": 1, "maxLength": 512},
+        "crop_id": {"type": "string", "minLength": 1, "maxLength": 512}
+      },
+      "oneOf": [{"required": ["id"]}, {"required": ["name"]}]
+    },
+    "filter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["predicate", "op", "value"],
+      "properties": {
+        "predicate": {
+          "enum": [
+            "height",
+            "plant_height",
+            "maturity",
+            "duration",
+            "growth_duration",
+            "yield",
+            "yield_amount",
+            "grain_quality",
+            "salt_tolerance",
+            "drought_tolerance"
+          ]
+        },
+        "op": {"enum": ["<", "<=", ">", ">=", "=", "contains"]},
+        "value": {"type": "string", "minLength": 1, "maxLength": 256},
+        "on": {"enum": ["root", "target"]}
+      }
+    },
+    "predicateName": {
+      "enum": [
+        "HAS_VARIETY",
+        "HAS_PARENT",
+        "PARENT_OF",
+        "CROSSBRED_FROM",
+        "EVOLVED_FROM",
+        "BELONGS_TO",
+        "RESISTANT_TO",
+        "SUSCEPTIBLE_TO",
+        "AFFECTED_BY",
+        "GROWN_IN",
+        "REQUIRES_TREATMENT"
+      ]
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "id"],
+      "properties": {
+        "type": {"enum": ["Crop", "Variety", "Pest", "Region"]},
+        "id": {"type": "string", "minLength": 1, "maxLength": 512}
+      }
+    },
+    "branch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["predicate", "target"],
+      "properties": {
+        "predicate": {"$ref": "#/$defs/predicateName"},
+        "target": {"$ref": "#/$defs/target"}
+      }
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["intent", "entities", "purpose"],
+      "properties": {
+        "intent": {"enum": ["lookup", "path", "filter", "conjunction"]},
+        "purpose": {"enum": ["evidence", "answer"]},
+        "entities": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {"$ref": "#/$defs/entity"}
+        },
+        "max_depth": {"type": "integer", "minimum": 1, "maximum": 3},
+        "path": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": {"$ref": "#/$defs/predicateName"}
+        },
+        "target": {"$ref": "#/$defs/target"},
+        "branches": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {"$ref": "#/$defs/branch"}
+        },
+        "filters": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {"$ref": "#/$defs/filter"}
+        },
+        "qualifiers": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "season": {"type": "string", "maxLength": 512},
+            "condition": {"type": "string", "maxLength": 512},
+            "stage": {"type": "string", "maxLength": 512},
+            "treatment": {"type": "string", "maxLength": 512}
+          }
+        }
+      }
+    }
+  },
+  "type": "object",
+  "required": [
+    "generation",
+    "semantic_version",
+    "scope_policy_version",
+    "status",
+    "complete",
+    "results"
+  ],
+  "properties": {
+    "generation": {"type": "string"},
+    "semantic_version": {"const": "wikikg.reviewed-query.v4"},
+    "scope_policy_version": {"type": "string"},
+    "release_id": {"type": "string"},
+    "status": {"enum": ["ok", "empty", "unsupported", "truncated", "dependency_failure"]},
+    "complete": {"type": "boolean"},
+    "partial": {"type": "boolean"},
+    "reason": {"type": "string"},
+    "reasons": {"type": "array", "items": {"type": "object"}},
+    "claims_scanned": {"type": "integer", "minimum": 0},
+    "results": {"type": "array"}
+  },
+  "additionalProperties": true
+}

@@ -7,6 +7,8 @@ The disposable-wiki workflow separately checks the real PHP evidence gate.
 from __future__ import annotations
 
 import hashlib
+import contextlib
+import io
 import json
 import os
 import stat
@@ -68,6 +70,9 @@ class OfflineAnswerTest(unittest.TestCase):
 import json, os, pathlib, sys, time
 control = json.loads(pathlib.Path(os.environ["WIKIKG_TEST_CONTROL"]).read_text())
 options = dict(arg[2:].split("=", 1) for arg in sys.argv[1:] if arg.startswith("--") and "=" in arg)
+if control.get("expected_corpus"):
+    assert options.get("corpus-manifest") == control["expected_corpus"]
+    assert "--synthetic-only" not in sys.argv
 mode = control["mode"]
 if mode == "timeout":
     time.sleep(10)
@@ -288,6 +293,89 @@ os.chmod(path, 0o600)
         with self.assertRaises(offline_answer.OfflineError) as error:
             offline_answer._graph_source(args, {}, deadline=10**12)
         self.assertEqual(error.exception.code, "invalid_arguments")
+
+    def run_graph_command(self, *, synthetic=False, corpus=True, partial=False, denied=False):
+        """Use invented claims and the transport adapter, never the real review store."""
+        import reviewed_projection as projection
+        document = json.loads(self.manifest.read_text())
+        if partial:
+            document["snapshot_count"] = 2
+            self.manifest.write_text(json.dumps(document))
+        if denied:
+            self.control.write_text(json.dumps({"mode": "second_refused", "calls": 0,
+                                                "claims": [self.claim]}))
+        corpus_path = self.write("corpus.json", {})
+        if corpus and not synthetic:
+            control = json.loads(self.control.read_text())
+            control["expected_corpus"] = str(corpus_path)
+            self.control.write_text(json.dumps(control))
+        args = ["--manifest", str(self.manifest), "--request", str(self.request),
+                "--output", str(self.output), "--actor", "Synthetic reviewer",
+                "--wiki-root", str(self.wiki), "--document-root", str(self.web),
+                "--offline-only", "--audience", "actor-only", "--php", str(self.adapter),
+                "--graph-uri", "bolt://127.0.0.1:7687",
+                "--graph-password-file", str(self.private / "graph-password")]
+        if synthetic:
+            args.append("--synthetic-only")
+        if corpus:
+            args.extend(["--corpus-manifest", str(corpus_path)])
+        graph = mock.Mock()
+        driver = mock.Mock()
+        token = {"source": "neo4j", "generation": projection.generation_id(document), "epoch": 1}
+        output = io.StringIO()
+        with mock.patch.dict(os.environ, {"DOCUMENT_ROOT": str(self.web),
+                                         "WIKIKG_TEST_CONTROL": str(self.control)}), \
+                mock.patch.object(offline_answer, "_graph_source",
+                                  return_value=(graph, driver, document, token)) as load, \
+                mock.patch.object(offline_answer, "_recheck_graph") as recheck, \
+                contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+            try:
+                code = offline_answer.main(args)
+            except SystemExit as error:
+                code = error.code
+        return code, json.loads(output.getvalue()), load, recheck
+
+    def test_development_graph_uses_manifest_scope_and_fresh_authorization(self):
+        code, summary, load, recheck = self.run_graph_command()
+        self.assertEqual(code, 0, summary)
+        self.assertEqual(self.result()["execution"]["authorization_calls"], 2)
+        self.assertEqual(self.result()["status"], "evidence")
+        self.assertIsNone(self.result()["answer"])
+        self.assertFalse(load.call_args.args[0].synthetic_only)
+        self.assertEqual(load.call_args.args[0].corpus_manifest, str(self.private / "corpus.json"))
+        recheck.assert_called_once()
+
+    def test_graph_scope_must_be_exactly_one_of_synthetic_or_development(self):
+        for synthetic, corpus in ((True, True), (False, False)):
+            with self.subTest(synthetic=synthetic, corpus=corpus):
+                code, summary, load, recheck = self.run_graph_command(synthetic=synthetic, corpus=corpus)
+                self.assertEqual(code, 2)
+                self.assertEqual(summary, {"status": "refused", "error": "invalid_arguments"})
+                self.assertEqual(json.loads(self.control.read_text()).get("calls", 0), 0)
+                self.assertFalse(self.output.exists())
+                load.assert_not_called()
+                recheck.assert_not_called()
+
+    def test_partial_development_graph_retains_evidence_without_claiming_completion(self):
+        code, summary, _, recheck = self.run_graph_command(partial=True)
+        self.assertEqual(code, 3, summary)
+        result = self.result()
+        self.assertEqual(result["status"], "blocked")
+        self.assertFalse(result["query"]["complete"])
+        self.assertTrue(result["query"]["partial"])
+        self.assertIn("partial_manifest", [item["code"] for item in result["query"]["reasons"]])
+        self.assertEqual(result["query"]["results"][0]["eligible_claim_ids"], [self.claim["snapshot_id"]])
+        self.assertIsNone(result["answer"])
+        self.assertFalse(result["execution"]["generated"])
+        recheck.assert_called_once()
+
+    def test_development_revocation_discards_partial_graph_evidence(self):
+        code, summary, _, _ = self.run_graph_command(partial=True, denied=True)
+        self.assertEqual(code, 2, summary)
+        result = self.result()
+        self.assertIsNone(result["query"])
+        self.assertEqual(result["citations"], [])
+        self.assertIsNone(result["answer"])
 
     def test_final_graph_identity_failure_clears_previous_answer_and_citations(self):
         source = mock.Mock()

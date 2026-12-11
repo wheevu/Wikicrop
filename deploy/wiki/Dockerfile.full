@@ -1,0 +1,5 @@
+# Fast incremental overlay on cached local MediaWiki image for Mac full-product bring-up.
+FROM wikicrop-week11-wiki:latest
+
+COPY extensions/WikiKGExtractor /var/www/html/w/extensions/WikiKGExtractor
+COPY extensions/WikiChatbot /var/www/html/w/extensions/WikiChatbot

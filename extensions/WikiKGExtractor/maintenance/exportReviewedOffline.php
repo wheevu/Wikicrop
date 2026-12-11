@@ -20,6 +20,12 @@ class ExportReviewedOffline extends Maintenance {
 		foreach ( [ 'actor', 'output', 'audience', 'corpus-manifest' ] as $option ) {
 			$this->addOption( $option, 'Required actor-only export input', true, true );
 		}
+		$this->addOption(
+			'manifest-sha256',
+			'Approved SHA-256 of the corpus manifest; defaults to the built-in pin',
+			false,
+			true
+		);
 		$this->addOption( 'offline-only', 'Confirm offline-only processing', false, false );
 		$this->addOption(
 			'document-root',
@@ -71,7 +77,16 @@ class ExportReviewedOffline extends Maintenance {
 			$this->fatalError( 'Repository and document-root boundaries must be known.' );
 		}
 		try {
-			$scope = new OfflineDevelopmentScope( (string)$this->getOption( 'corpus-manifest' ) );
+			$manifestHash = $this->getOption( 'manifest-sha256' );
+			if ( $manifestHash !== null && $manifestHash !== false
+				&& ( !is_string( $manifestHash ) || !preg_match( '/\A[a-f0-9]{64}\z/D', $manifestHash ) )
+			) {
+				$this->fatalError( '--manifest-sha256 must be 64 lowercase hex characters.' );
+			}
+			$scope = new OfflineDevelopmentScope(
+				(string)$this->getOption( 'corpus-manifest' ),
+				is_string( $manifestHash ) && $manifestHash !== '' ? $manifestHash : null
+			);
 			$exporter = new ReviewedProjectionExport(
 				new ClaimReviewStore( $services->getConnectionProvider() ),
 				static function ( array $claim ) use ( $scope, $actor ): void {

@@ -6,6 +6,7 @@ CREATE TABLE /*_*/wikikg_review_event (
   wikikg_status BLOB NOT NULL,
   wikikg_reason BLOB NOT NULL,
   wikikg_timestamp BLOB NOT NULL,
+  wikikg_flags BLOB DEFAULT NULL,
   PRIMARY KEY(
     wikikg_snapshot_id, wikikg_version
   )

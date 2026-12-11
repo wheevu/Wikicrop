@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="__POLICY__">
+<title>Đồ thị tri thức Lúa · WikiCrop</title>
+<style>__STYLE__</style>
+</head>
+<body>
+<noscript>Bật JavaScript để tra cứu và xem nguồn.</noscript>
+<main>
+<header><h1>Đồ thị tri thức Lúa</h1><p>Dựng từ bản sao WikiCrop · Trích xuất 2.3.1 · Đang chờ duyệt</p></header>
+<section aria-label="Đồ thị tri thức" class="graph-section">
+<div class="graph-heading"><h2>Toàn cảnh đồ thị</h2><button id="graph-reset" type="button" class="text-button">Toàn bộ đồ thị</button></div>
+<p id="graph-summary"></p><p id="graph-selection" class="graph-selection"></p><p id="graph-coverage" class="muted"></p>
+<p class="muted">Lúa đang được chọn; bấm một giống hoặc sâu bệnh để xem quan hệ và thuộc tính. Mũi tên đi từ chủ thể đến đối tượng. Bấm đường nối hoặc Nguồn quan hệ để xem cách tạo cạnh. Trên điện thoại, vuốt ngang sơ đồ.</p>
+<p class="muted">Cạnh nối thẳng Cây trồng → Sâu bệnh đi vòng ngoài dải Giống; đó là cách bố trí sơ đồ, không phải quan hệ trung gian qua giống.</p>
+<div class="graph-layout"><div class="graph-scroll" tabindex="0" aria-label="Vùng sơ đồ, cuộn ngang trên màn hình nhỏ"><svg id="graph-map" role="group" aria-label="Các nút và quan hệ WikiCrop"></svg></div><section id="graph-detail" aria-label="Chi tiết nút" aria-live="polite"></section></div>
+<details><summary>Bài nguồn và phạm vi dữ liệu</summary><ul id="graph-sources" class="identity"></ul><p class="muted">Số đo và nguồn gốc lai được giữ là thuộc tính, không tự chuyển thành nút hay cạnh cha mẹ. Các cạnh là ứng viên của bộ trích xuất, chưa phải kết luận nông học.</p></details>
+</section>
+<h2>Tra cứu giống lúa</h2>
+<div class="layout">
+<aside aria-label="Chọn giống"><label for="variety-search">Tìm giống</label><input id="variety-search" type="search" placeholder="Tên giống" autocomplete="off"><nav id="varieties" aria-label="Giống lúa"></nav><button id="root" class="text-button" type="button">Bài Lúa</button></aside>
+<section class="workspace" aria-label="Tra cứu"><h2 id="selected-title"></h2>
+<form id="question-form"><label for="question">Câu hỏi của bạn</label><div class="ask-row"><input id="question" maxlength="240" required placeholder="OM5451 sinh trưởng bao nhiêu ngày?"><button type="submit">Tra cứu</button></div></form>
+<div id="suggestions" class="suggestions" aria-label="Câu hỏi gợi ý"></div>
+<details class="query-help"><summary>Ví dụ câu hỏi</summary><ul>
+<li>Giống này sinh trưởng bao lâu và năng suất thế nào?</li>
+<li>So sánh OM5451 và RVT về năng suất.</li>
+<li>Giống nào sinh trưởng dưới 100 ngày?</li>
+<li>Năng suất giống này vụ Đông Xuân thế nào?</li>
+<li>Giống nào kháng rầy nâu?</li>
+<li>Còn RVT?</li>
+</ul></details>
+<section id="answer" aria-live="polite" aria-atomic="true"></section>
+<button id="compare" class="text-button" type="button">So sánh thời gian sinh trưởng</button>
+</section>
+</div>
+<details class="about"><summary>Cách trích xuất</summary><div id="method"></div></details>
+</main>
+<dialog id="source-dialog" aria-labelledby="source-title"><div class="dialog-head"><h2 id="source-title">Nguồn WikiCrop</h2><button id="close-source" type="button" aria-label="Đóng nguồn">Đóng</button></div><div id="source-body"></div></dialog>
+<script type="application/json" id="demo-data">__DATA__</script>
+<script>__SCRIPT__</script>
+</body>
+</html>

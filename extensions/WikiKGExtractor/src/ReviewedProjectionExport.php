@@ -130,12 +130,61 @@ final class ReviewedProjectionExport {
 		}
 
 		ksort( $claimsById, SORT_STRING );
-		return [
-			'schema_version' => 'wikikg.reviewed-projection.v1',
+		$needsV2 = false;
+		foreach ( $claimsById as $claim ) {
+			if ( $this->claimRequiresV2( $claim ) ) {
+				$needsV2 = true;
+				break;
+			}
+		}
+		$document = [
+			'schema_version' => $needsV2
+				? 'wikikg.reviewed-projection.v2'
+				: 'wikikg.reviewed-projection.v1',
 			'snapshot_count' => count( $stateTuples ),
 			'source_watermark' => $this->watermark( $stateTuples ),
 			'claims' => array_values( $claimsById ),
 		];
+		if ( $needsV2 ) {
+			$document['ontology_version'] = '1.0';
+		}
+		return $document;
+	}
+
+	/**
+	 * Always export using reviewed-projection.v2 schema for Ontology v1 / Release publishing.
+	 *
+	 * @return array<string,mixed>
+	 */
+	public function exportV2( Authority $authority ): array {
+		$doc = $this->export( $authority );
+		$doc['schema_version'] = 'wikikg.reviewed-projection.v2';
+		$doc['ontology_version'] = '1.0';
+		return $doc;
+	}
+
+	/**
+	 * Atomically write a prepared manifest array to an owner-only destination outside public roots.
+	 */
+	public function writeDocumentToFile(
+		array $document,
+		string $outputPath,
+		string $repositoryRoot,
+		string $documentRoot
+	): void {
+		$destination = $this->assertPrivateDestination(
+			$outputPath,
+			$repositoryRoot,
+			$documentRoot
+		);
+		$json = json_encode(
+			$document,
+			JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR
+		) . "\n";
+		if ( $this->assertPrivateDestination( $outputPath, $repositoryRoot, $documentRoot ) !== $destination ) {
+			throw new RuntimeException( 'Output directory changed during write.' );
+		}
+		$this->writeAtomically( $destination, $json );
 	}
 
 	/**
@@ -203,7 +252,7 @@ final class ReviewedProjectionExport {
 			'qualifiers', 'traceability_complete', 'evidence', 'review', 'schema_version',
 			'metadata', 'created_at', 'source_count', 'latest_review', 'review_events',
 		];
-		$allowedKeys = array_merge( $requiredKeys, [ 'object', 'value' ] );
+		$allowedKeys = array_merge( $requiredKeys, [ 'object', 'value', 'extraction_method', 'extractor_version' ] );
 		$this->assertExactKeys( $review, $requiredKeys, $allowedKeys, 'Stored claim' );
 
 		if ( $review['snapshot_id'] !== $snapshotId ) {
@@ -211,7 +260,8 @@ final class ReviewedProjectionExport {
 		}
 		$this->assertHash( $review['snapshot_hash'], 'Snapshot hash' );
 		$this->assertHash( $review['claim_id'], 'Claim ID' );
-		if ( $review['schema_version'] !== '1.0'
+		$schemaVersion = $review['schema_version'];
+		if ( !in_array( $schemaVersion, [ '1.0', '2.0' ], true )
 			|| !is_string( $review['created_at'] )
 			|| !preg_match( '/^[0-9]{14}$/D', $review['created_at'] )
 		) {
@@ -221,7 +271,7 @@ final class ReviewedProjectionExport {
 			throw new UnexpectedValueException( 'Stored traceability flag is invalid.' );
 		}
 
-		$this->assertEntity( $review['subject'], 'Claim subject' );
+		$this->assertEntity( $review['subject'], 'Claim subject', $schemaVersion );
 		$this->assertText( $review['predicate'], 255, 'Claim predicate' );
 		if ( !( $review['qualifiers'] instanceof \stdClass )
 			|| strlen( $this->encodeJson( $review['qualifiers'] ) ) > self::MAX_QUALIFIERS_BYTES
@@ -239,7 +289,7 @@ final class ReviewedProjectionExport {
 			if ( array_key_exists( 'value', $review ) || !array_key_exists( 'object', $review ) ) {
 				throw new UnexpectedValueException( 'Stored relationship claim shape is invalid.' );
 			}
-			$this->assertEntity( $review['object'], 'Claim object' );
+			$this->assertEntity( $review['object'], 'Claim object', $schemaVersion );
 		} else {
 			throw new UnexpectedValueException( 'Stored claim type is invalid.' );
 		}
@@ -250,8 +300,8 @@ final class ReviewedProjectionExport {
 		) {
 			throw new UnexpectedValueException( 'Stored original claim review state is invalid.' );
 		}
-		$this->validateMetadata( $review['metadata'], $review['source_count'] );
-		$this->validateEvidence( $review['evidence'], $review['metadata'] );
+		$this->validateMetadata( $review['metadata'], $review['source_count'], $schemaVersion );
+		$this->validateEvidence( $review['evidence'], $review['metadata'], $schemaVersion );
 
 		$events = $review['review_events'];
 		if ( !is_array( $events ) || !array_is_list( $events ) ) {
@@ -261,8 +311,8 @@ final class ReviewedProjectionExport {
 		foreach ( $events as $event ) {
 			$this->assertExactKeys(
 				$event,
-				[ 'snapshot_id', 'version', 'reviewer_id', 'status', 'reason', 'timestamp' ],
-				[ 'snapshot_id', 'version', 'reviewer_id', 'status', 'reason', 'timestamp' ],
+				[ 'snapshot_id', 'version', 'reviewer_id', 'status', 'reason', 'timestamp', 'flags' ],
+				[ 'snapshot_id', 'version', 'reviewer_id', 'status', 'reason', 'timestamp', 'flags' ],
 				'Stored review event'
 			);
 			$expectedVersion++;
@@ -276,6 +326,8 @@ final class ReviewedProjectionExport {
 				|| preg_match( '//u', $event['reason'] ) !== 1
 				|| !is_string( $event['timestamp'] )
 				|| !preg_match( '/^[0-9]{14}$/D', $event['timestamp'] )
+				|| ( $event['flags'] !== null && !is_array( $event['flags'] ) )
+				|| ( $event['flags'] !== null && strlen( $this->encodeJson( $event['flags'] ) ) > 4096 )
 			) {
 				throw new UnexpectedValueException( 'Stored review event is malformed.' );
 			}
@@ -284,8 +336,8 @@ final class ReviewedProjectionExport {
 		$latest = $review['latest_review'];
 		$this->assertExactKeys(
 			$latest,
-			[ 'snapshot_id', 'version', 'reviewer_id', 'status', 'reason', 'timestamp' ],
-			[ 'snapshot_id', 'version', 'reviewer_id', 'status', 'reason', 'timestamp' ],
+			[ 'snapshot_id', 'version', 'reviewer_id', 'status', 'reason', 'timestamp', 'flags' ],
+			[ 'snapshot_id', 'version', 'reviewer_id', 'status', 'reason', 'timestamp', 'flags' ],
 			'Stored latest review state'
 		);
 		if ( $expectedVersion === 0 ) {
@@ -296,6 +348,7 @@ final class ReviewedProjectionExport {
 				'status' => 'pending',
 				'reason' => null,
 				'timestamp' => null,
+				'flags' => null,
 			];
 		} else {
 			$expectedLatest = $events[count( $events ) - 1];
@@ -315,15 +368,16 @@ final class ReviewedProjectionExport {
 	 * @param mixed $metadata
 	 * @param mixed $sourceCount
 	 */
-	private function validateMetadata( $metadata, $sourceCount ): void {
+	private function validateMetadata( $metadata, $sourceCount, string $schemaVersion = '1.0' ): void {
 		$this->assertExactKeys(
 			$metadata,
 			[ 'extractor_version', 'extraction_method', 'review_state', 'source_pages' ],
-			[ 'extractor_version', 'extraction_method', 'review_state', 'source_pages' ],
+			[ 'extractor_version', 'extraction_method', 'review_state', 'source_pages', 'ontology_version' ],
 			'Stored snapshot metadata'
 		);
 		$this->assertText( $metadata['extractor_version'], 64, 'Extractor version' );
-		if ( !in_array( $metadata['extraction_method'], [ 'rules', 'ai' ], true )
+		$allowedMethods = $schemaVersion === '2.0' ? [ 'rules', 'ai', 'hybrid' ] : [ 'rules', 'ai' ];
+		if ( !in_array( $metadata['extraction_method'], $allowedMethods, true )
 			|| $metadata['review_state'] !== 'pending'
 			|| !is_int( $sourceCount )
 			|| $sourceCount < 1
@@ -364,7 +418,7 @@ final class ReviewedProjectionExport {
 	 * @param mixed $evidenceItems
 	 * @param array<string,mixed> $metadata
 	 */
-	private function validateEvidence( $evidenceItems, array $metadata ): void {
+	private function validateEvidence( $evidenceItems, array $metadata, string $schemaVersion = '1.0' ): void {
 		if ( !is_array( $evidenceItems ) || !$evidenceItems || !array_is_list( $evidenceItems )
 			|| count( $evidenceItems ) > 20
 		) {
@@ -399,8 +453,9 @@ final class ReviewedProjectionExport {
 			$this->assertDatabaseId( $evidence['revision_id'], 'Evidence revision ID' );
 			$this->assertHash( $evidence['content_hash'], 'Evidence content hash' );
 			$this->assertText( $evidence['page_title'], 512, 'Evidence page title' );
-			if ( $evidence['extraction_method'] !== $metadata['extraction_method']
-				|| $evidence['extractor_version'] !== $metadata['extractor_version']
+			if ( $schemaVersion === '1.0'
+				&& ( $evidence['extraction_method'] !== $metadata['extraction_method']
+					|| $evidence['extractor_version'] !== $metadata['extractor_version'] )
 			) {
 				throw new UnexpectedValueException( 'Stored evidence extraction metadata is inconsistent.' );
 			}
@@ -479,12 +534,43 @@ final class ReviewedProjectionExport {
 			'qualifiers' => $review['qualifiers'],
 			'evidence' => $review['evidence'],
 		];
+		if ( isset( $review['extraction_method'] ) ) {
+			$claim['extraction_method'] = $review['extraction_method'];
+		}
+		if ( isset( $review['extractor_version'] ) ) {
+			$claim['extractor_version'] = $review['extractor_version'];
+		}
 		if ( $review['claim_type'] === 'property' ) {
 			$claim['value'] = $review['value'];
 		} else {
 			$claim['object'] = $review['object'];
 		}
 		return $claim;
+	}
+
+	/** @param array<string,mixed> $claim */
+	private function claimRequiresV2( array $claim ): bool {
+		if ( isset( $claim['extraction_method'] ) || isset( $claim['extractor_version'] ) ) {
+			return true;
+		}
+		$subject = $claim['subject'] ?? null;
+		if ( $subject instanceof \stdClass ) {
+			$subject = get_object_vars( $subject );
+		}
+		$object = $claim['object'] ?? null;
+		if ( $object instanceof \stdClass ) {
+			$object = get_object_vars( $object );
+		}
+		if ( ( is_array( $subject ) && ( ( $subject['type'] ?? '' ) === 'Region' || isset( $subject['label'] ) ) )
+			|| ( is_array( $object ) && ( ( $object['type'] ?? '' ) === 'Region' || isset( $object['label'] ) ) )
+		) {
+			return true;
+		}
+		return in_array(
+			$claim['predicate'] ?? '',
+			[ 'GROWN_IN', 'REQUIRES_TREATMENT', 'EVOLVED_FROM', 'BELONGS_TO', 'grain_quality', 'salt_tolerance', 'drought_tolerance' ],
+			true
+		);
 	}
 
 	/** @param array<string,mixed> $claim */
@@ -497,34 +583,18 @@ final class ReviewedProjectionExport {
 	/** @return array<int,array{0:string,1:string,2:int}> */
 	private function readCurrentStateTuples(): array {
 		$tuples = [];
-		$afterId = null;
-		while ( true ) {
-			$snapshotIds = $this->store->listSnapshotIdsAfter(
-				$afterId,
-				self::SNAPSHOT_PAGE_SIZE
+		$prevId = null;
+		foreach ( $this->store->listSnapshotStateTuples() as [ $snapshotId, $status, $version ] ) {
+			$this->assertHash( $snapshotId, 'Snapshot ID' );
+			if ( $prevId !== null && strcmp( $snapshotId, $prevId ) <= 0 ) {
+				throw new UnexpectedValueException( 'Snapshot keyset order is invalid.' );
+			}
+			$prevId = $snapshotId;
+			[ $validStatus, $validVersion ] = $this->stateFromLatestReview(
+				[ 'snapshot_id' => $snapshotId, 'status' => $status, 'version' => $version ],
+				$snapshotId
 			);
-			if ( !$snapshotIds ) {
-				break;
-			}
-			if ( count( $snapshotIds ) > self::SNAPSHOT_PAGE_SIZE ) {
-				throw new UnexpectedValueException( 'Snapshot keyset page exceeds its requested size.' );
-			}
-			foreach ( $snapshotIds as $snapshotId ) {
-				$this->assertHash( $snapshotId, 'Snapshot ID' );
-				if ( $afterId !== null && strcmp( $snapshotId, $afterId ) <= 0 ) {
-					throw new UnexpectedValueException( 'Snapshot keyset order is invalid.' );
-				}
-				$afterId = $snapshotId;
-				$latest = $this->store->getLatestReview( $snapshotId );
-				if ( $latest === null ) {
-					throw new UnexpectedValueException( 'A listed snapshot disappeared during export.' );
-				}
-				[ $status, $version ] = $this->stateFromLatestReview( $latest, $snapshotId );
-				$tuples[] = [ $snapshotId, $status, $version ];
-			}
-			if ( count( $snapshotIds ) < self::SNAPSHOT_PAGE_SIZE ) {
-				break;
-			}
+			$tuples[] = [ $snapshotId, $validStatus, $validVersion ];
 		}
 		return $tuples;
 	}
@@ -548,15 +618,22 @@ final class ReviewedProjectionExport {
 	 * @param mixed $entity
 	 * @param string $label
 	 */
-	private function assertEntity( $entity, string $label ): void {
+	private function assertEntity( $entity, string $label, string $schemaVersion = '1.0' ): void {
 		if ( $entity instanceof \stdClass ) {
 			$entity = get_object_vars( $entity );
 		}
-		$this->assertExactKeys( $entity, [ 'type', 'id' ], [ 'type', 'id' ], $label );
-		if ( !in_array( $entity['type'], [ 'Crop', 'Variety', 'Pest' ], true ) ) {
+		$allowedKeys = $schemaVersion === '2.0' ? [ 'type', 'id', 'label' ] : [ 'type', 'id' ];
+		$this->assertExactKeys( $entity, [ 'type', 'id' ], $allowedKeys, $label );
+		$allowedTypes = $schemaVersion === '2.0'
+			? [ 'Crop', 'Variety', 'Pest', 'Region' ]
+			: [ 'Crop', 'Variety', 'Pest' ];
+		if ( !in_array( $entity['type'], $allowedTypes, true ) ) {
 			throw new UnexpectedValueException( "$label type is invalid." );
 		}
 		$this->assertText( $entity['id'], 512, "$label ID" );
+		if ( array_key_exists( 'label', $entity ) ) {
+			$this->assertText( $entity['label'], 512, "$label display label" );
+		}
 	}
 
 	/**

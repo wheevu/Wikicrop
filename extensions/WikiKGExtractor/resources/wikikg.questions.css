@@ -12,6 +12,9 @@
 .wikikg-question-form select,
 .wikikg-question-form button {
 	margin-block: 0.5em;
+	max-width: 100%;
+	min-width: 0;
+	box-sizing: border-box;
 }
 
 .wikikg-question-form :focus-visible {
@@ -43,4 +46,12 @@
 .wikikg-question-source {
 	display: inline-block;
 	margin-inline-start: 0.5em;
+}
+
+.wikikg-question-details {
+	margin-block: 0.5em;
+}
+
+.wikikg-question-details dd {
+	overflow-wrap: anywhere;
 }

@@ -242,6 +242,24 @@ class ReviewedQueryTests(unittest.TestCase):
         self.assertIn(claims[11]["snapshot_id"], returned_ids)
         self.assertEqual(len(result["results"]), 2)
 
+    def test_path_traverses_explicit_crossbred_from(self):
+        claims = [
+            relationship_claim(1, "Crop", "crop-a", "HAS_VARIETY", "Variety", "child", page=11),
+            relationship_claim(2, "Variety", "child", "CROSSBRED_FROM", "Variety", "Jasmine 85", page=11),
+            relationship_claim(3, "Crop", "crop-a", "HAS_VARIETY", "Variety", "Jasmine 85", page=12),
+        ]
+        result = self.query(manifest(claims), {
+            "intent": "path",
+            "entities": [{"type": "Variety", "id": "child", "crop_id": "crop-a"}],
+            "path": ["CROSSBRED_FROM"],
+            "target": {"type": "Variety", "id": "Jasmine 85"},
+        })
+        self.assertEqual(result["status"], "ok")
+        self.assertTrue(result["complete"])
+        returned = [item["claim"] for group in result["results"] for item in group["claims"]]
+        self.assertIn(claims[1]["snapshot_id"], {item["snapshot_id"] for item in returned})
+        self.assertEqual(result["semantic_version"], "wikikg.reviewed-query.v3")
+
     def test_unknown_or_wrongly_typed_parent_is_never_traversed(self):
         source = manifest([
             relationship_claim(1, "Crop", "crop-a", "HAS_VARIETY", "Variety", "child", page=11),
@@ -1002,15 +1020,15 @@ class ReviewedQueryTests(unittest.TestCase):
         self.assertEqual(result["results"], [])
 
     def test_request_schema_runtime_and_response_schema_contract(self):
-        schema = json.loads((ROOT / "schema" / "reviewed-query.v2.schema.json").read_text(encoding="utf-8"))
-        self.assertEqual(schema["$id"], "https://wikicrop.local/schema/reviewed-query.v2.schema.json")
+        schema = json.loads((ROOT / "schema" / "reviewed-query.v3.schema.json").read_text(encoding="utf-8"))
+        self.assertEqual(schema["$id"], "https://wikicrop.local/schema/reviewed-query.v3.schema.json")
         request = {"intent": "lookup", "entities": [{"type": "Crop", "id": "crop-a", "crop_id": "crop-a"}]}
         request_schema = {"$schema": schema["$schema"], "$defs": schema["$defs"], **schema["$defs"]["request"]}
         jsonschema.Draft202012Validator(request_schema).validate(request)
         valid = manifest([])
         result = self.query(valid, request)
         jsonschema.Draft202012Validator(schema).validate(result)
-        self.assertEqual(result["semantic_version"], "wikikg.reviewed-query.v2")
+        self.assertEqual(result["semantic_version"], "wikikg.reviewed-query.v3")
 
         malformed = {**request, "cypher": "MATCH (n)"}
         with self.assertRaises(jsonschema.ValidationError):

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Hướng dẫn mở demo WikiCrop</title>
+<style>
+  * { box-sizing: border-box; }
+  body { max-width: 740px; margin: 36px auto; padding: 0 22px; color: #253329; background: #fff; font: 16px/1.65 system-ui, "Segoe UI", sans-serif; }
+  h1 { font-size: 25px; line-height: 1.3; margin: 0 0 24px; }
+  h2 { font-size: 18px; margin: 26px 0 8px; }
+  p, ul, ol { margin: 0 0 16px; }
+  li { margin: 6px 0; }
+  a { color: #285638; text-underline-offset: 3px; }
+  a:focus-visible { outline: 2px solid #9c651b; outline-offset: 3px; }
+  .scope { margin-top: 28px; border-top: 1px solid #dce1da; padding-top: 16px; font-size: 14px; color: #59665e; }
+</style>
+</head>
+<body>
+<h1>Hướng dẫn mở demo WikiCrop</h1>
+<h2>Mở trên Windows</h2>
+<ol>
+<li>Nếu nhận file qua ZIP, giải nén cả <strong>WikiCrop-demo.html</strong> và <strong>Huong-dan.html</strong> vào cùng một thư mục trước khi mở.</li>
+<li>Nhấp chuột phải vào <strong>WikiCrop-demo.html</strong>, chọn <strong>Open with / Mở bằng</strong>, rồi chọn <strong>Microsoft Edge</strong> hoặc <strong>Google Chrome</strong> bản hiện hành.</li>
+<li>Nếu Windows hiện cảnh báo an toàn khi tải về, chọn hành động mở hoặc giữ file bình thường của máy.</li>
+</ol>
+<p>Không cần cài thêm phần mềm hay chạy lệnh. Nếu hai file đã ở cùng thư mục, có thể <a href="WikiCrop-demo.html">mở demo tại đây</a>.</p>
+<h2>Xem đồ thị trước</h2>
+<ol><li>Mở demo để xem toàn cảnh đồ thị của bốn bài nguồn đã chọn; nút <strong>Lúa</strong> đang được chọn sẵn.</li><li>Bấm nút <strong>Lúa</strong> trong sơ đồ để xem các giống liên kết; bấm một giống để xem sâu bệnh, thuộc tính và quan hệ của giống đó.</li><li>Đường kiểm tra đáng tin: xem <strong>Chi tiết nút</strong>, bấm <strong>Nguồn quan hệ</strong> (hoặc <strong>Nguồn thuộc tính</strong>), rồi mở <strong>Xem trong bài gốc</strong> để đối chiếu đoạn trích được tô sáng.</li><li>Bấm <strong>Toàn bộ đồ thị</strong> để xem lại tất cả quan hệ và thuộc tính trong bản demo.</li></ol>
+<p>Đồ thị hiển thị ứng viên trích xuất từ dữ liệu thực, tất cả đang chờ duyệt, chưa nạp vào Neo4j. Đây không phải toàn bộ dữ liệu WikiCrop. Thuộc tính số đo không được vẽ thành cạnh.</p>
+<p>Demo chỉ hiển thị ứng viên có đoạn nguồn khớp chủ thể, đối tượng và qualifier. Các dòng từ bảng so sánh giống bị giữ lại vì chủ thể chưa được gán đúng; gói trích xuất đầy đủ vẫn được lưu riêng để rà soát.</p>
+<p>Sau khi kiểm tra nguồn, cuộn xuống mục <strong>Tra cứu giống lúa</strong> để thử câu hỏi.</p>
+<h2>Thử tra cứu</h2>
+<p>Chọn OM5451, rồi nhập một câu hỏi:</p>
+<ul>
+<li>Giống này sinh trưởng bao lâu?</li>
+<li>Giống này sinh trưởng bao lâu và năng suất thế nào?</li>
+<li>So sánh OM5451 và RVT về năng suất.</li>
+<li>Giống nào sinh trưởng dưới 100 ngày?</li>
+<li>Giống nào kháng rầy nâu?</li>
+</ul>
+<p>Sau khi hỏi về một giống, có thể nhập tiếp <strong>Còn RVT?</strong> để xem cùng thông tin cho RVT.</p>
+<h2>Xem nguồn thông tin</h2>
+<p>Chọn <strong>Xem nguồn WikiCrop</strong> hoặc <strong>Xem nguồn</strong> bên cạnh kết quả để đọc đoạn trích nguyên văn. Muốn xem cả bài, chọn <strong>Xem trong bài gốc</strong>. Đoạn trích sẽ được tô sáng.</p>
+<p>Có thể tra cứu và xem bài đã lưu mà không cần mạng. Chỉ liên kết <strong>Mở bài WikiCrop trên mạng</strong> cần kết nối Internet; đoạn nguồn lưu sẵn trong file thì không.</p>
+<p class="scope">Demo dùng bài Lúa và ba bài về giống OM5451, OMCS2000, RVT từ bản sao dữ liệu ngày 27/10/2026. Thông tin trích xuất đang chờ duyệt.</p>
+</body>
+</html>

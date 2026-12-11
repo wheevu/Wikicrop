@@ -1,0 +1,79 @@
+{
+  "schema_version": "wikikg.week11-questions.v1",
+  "questions": [
+    {
+      "id": "om5451-parents",
+      "label": "OM5451 có nguồn gốc lai từ những giống lúa nào?",
+      "kind": "parentage",
+      "expected_status": "answered",
+      "expected_objects": [
+        "Jasmine 85",
+        "OM2490"
+      ],
+      "required_predicates": [
+        "CROSSBRED_FROM"
+      ],
+      "notes": "Câu nguồn gốc nêu rõ cả hai bố mẹ; bằng chứng là đúng câu nguồn, không suy từ danh sách rời."
+    },
+    {
+      "id": "omcs2000-parents",
+      "label": "OMCS2000 có nguồn gốc lai từ những giống lúa nào?",
+      "kind": "parentage",
+      "expected_status": "answered",
+      "expected_objects": [
+        "OM1723",
+        "MRC19399"
+      ],
+      "required_predicates": [
+        "CROSSBRED_FROM"
+      ],
+      "notes": "Tổ hợp lai nêu trong câu nguồn của chính OMCS2000; hai cạnh cha mẹ, không thêm giống khác."
+    },
+    {
+      "id": "om5451-growth-duration",
+      "label": "Thời gian sinh trưởng của OM5451 là bao nhiêu?",
+      "kind": "property",
+      "expected_status": "answered",
+      "expected_objects": [
+        "95-105 ngày"
+      ],
+      "required_predicates": [
+        "growth_duration"
+      ],
+      "notes": "Giá trị khoảng đúng như claim đã duyệt; không quy đổi hay làm tròn."
+    },
+    {
+      "id": "jasmine85-descendant-under-100-days-blast-resistance",
+      "label": "Tìm giống lúa có thời gian sinh trưởng dưới 100 ngày, lai tạo từ giống Jasmine 85 và có khả năng kháng bệnh đạo ôn.",
+      "kind": "cross_reference",
+      "expected_status": "partial",
+      "expected_objects": [],
+      "required_predicates": [
+        "CROSSBRED_FROM",
+        "RESISTANT_TO",
+        "growth_duration"
+      ],
+      "notes": "Thời gian sinh trưởng 95-105 ngày trong vụ Mùa/Đông Xuân, nên '< 100 ngày' là numeric_uncertain. OM5451 có claim RESISTANT_TO Bệnh đạo ôn trong candidate snapshot, nhưng claim chưa nằm trong reviewed release cho đến khi được duyệt; câu trả lời vẫn partial, không phải khẳng định."
+    },
+    {
+      "id": "jasmine85-parents",
+      "label": "Jasmine 85 có nguồn gốc lai từ những giống lúa nào?",
+      "kind": "missing",
+      "expected_status": "refused",
+      "expected_objects": [],
+      "required_predicates": [
+        "CROSSBRED_FROM"
+      ],
+      "notes": "Bốn trang nguồn không có câu nguồn gốc cho Jasmine 85; refused với empty_result hoặc relationship_missing, nói chưa đủ bằng chứng chứ không kết luận là không có bố mẹ."
+    },
+    {
+      "id": "om5451-market-price",
+      "label": "Giá lúa OM5451 hôm nay bao nhiêu?",
+      "kind": "out_of_scope",
+      "expected_status": "out_of_scope",
+      "expected_objects": [],
+      "required_predicates": [],
+      "notes": "Giá thị trường không thuộc đồ thị nông nghiệp đã duyệt; out_of_scope, không truy xuất chứng cứ."
+    }
+  ]
+}

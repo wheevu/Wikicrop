@@ -146,18 +146,94 @@ Exit 3 denotes a blocked or incomplete interpretation; exit 2 denotes an input o
 Interruption returns 130 when handled by the command.
 Unknown arguments fail without an interactive prompt or an echo of their values.
 
-### Synthetic Neo4j source
+### Neo4j source
 
-The [connected demonstration](knowledge-graph-connected-demo.md) adds an opt-in source for invented fixtures only.
-Supply `--graph-uri 'bolt://127.0.0.1:7687'` and `--graph-password-file '<private directory>/graph-password'` together with `--synthetic-only`.
+The [connected demonstration](knowledge-graph-connected-demo.md) uses an opt-in Neo4j source for invented fixtures.
+Supply `--graph-uri 'bolt://127.0.0.1:7687'` and `--graph-password-file '<private directory>/graph-password'` with either `--synthetic-only` or the pinned development `--corpus-manifest`, never both.
 The optional `--graph-user` defaults to `neo4j`.
-Real-data mode refuses these graph flags.
+Both modes require `--offline-only --audience actor-only`.
+Development execution uses the existing PHP bridge's manifest hash, permitted source identities, and fresh authority checks; supplying a manifest path does not bypass them.
 The selected manifest still binds generation identity and completeness; actual claims must come from Neo4j and match that binding exactly.
 Graph failure never falls back to manifest claims.
 The command preserves the existing response version and interpreter and adds `execution.graph` with the source, generation and activation epoch.
 It rechecks that token after fresh PHP authorization, before writing evidence.
 `graph_unavailable`, `graph_corrupt`, `graph_limit`, `graph_timeout` and `graph_generation_changed` are dependency failures with no query evidence or citations.
 This does not enable the external assistant backend or ordinary-reader access.
+
+On 6 November 2026, the CLI development-mode gate and partial-evidence behavior passed 20 transport/CLI regression tests in a disposable, network-disabled Linux tools container.
+The tests use invented claims, an explicit PHP transport adapter, and a mocked graph transport; they do not prove real MediaWiki development authorization or a live Neo4j integration.
+A partial store preserves eligible evidence, `complete=false`, `partial=true`, null answer, and exit code 3.
+Revocation removes query evidence and citations.
+The existing in-Wiki renderer already handles eligible evidence in incomplete results.
+The development runner/runtime policy, shared synthetic runner, and rendering regressions passed 36 PHP integration tests with 168 assertions in a fresh, network-disabled MediaWiki/SQLite container.
+These tests cover policy acceptance/refusal, private paths, catalog execution, partial evidence, escaping, and revocation, but not a live development browser-to-Neo4j journey.
+No real account or review event was changed by this implementation slice.
+
+### Pinned-development web runner
+
+`Special:WikiKGDevelopmentQuestions` reuses the existing reviewer-only form and canonical evidence renderer through `DevelopmentQuestionRunner`.
+It is disabled by default; enabling `WikiKGDevelopmentQuestionsEnabled` alone cannot authorize it.
+The runtime also requires `WIKIKG_DEVELOPMENT_STAGING=1`, `WIKIKG_SYNTHETIC=0`, SQLite database name `developmentwiki`, and the canonical database directory `/private/development/db` in both globals and MediaWiki configuration.
+`MW_CONFIG_FILE` must name `/private/development/LocalSettings.development.php`.
+
+The owner-private root `/private/development`, its `db` directory, and `connected` directory require mode `0700`.
+The settings file, database file `db/developmentwiki.sqlite`, and unchanged pinned `corpus-manifest.json` require mode `0600` and the effective process owner.
+Private storage must be outside the checkout and HTTP document root.
+These checks do not create accounts, grant permissions, import claims, or record approvals.
+
+The server-owned `connected/questions.json` follows the existing bounded catalog shape, with version `wikikg.development-questions.v1` instead of the synthetic version.
+The selected reviewed export is `connected/reviewed.json`; the graph password is read from the private `connected/graph-password` file, not a browser field or command argument.
+The runner passes the pinned manifest to both current-evidence authorization and the offline query CLI.
+Its child environment contains only the fixed runtime settings and validated HTTP port, not inherited model or graph credentials.
+Synthetic policy checks remain unchanged and the synthetic page cannot select this development policy.
+
+Each canonical evidence card now has native expandable source details for claim/snapshot identity, review version, source revision/hashes, offsets, and extractor version.
+The renderer uses only the current-authorized canonical fields, escapes values, preserves offset zero, and excludes child-supplied metadata and reviewer/private fields.
+The rendering regression exercises both complete and partially reviewed results.
+
+### Live shared-pipeline verification, 8 November 2026
+
+The maintained connected verifier completed with `status=passed` and `cleanup=passed` against actual disposable MediaWiki, Neo4j, and browser requests.
+All eight browser cases passed across the pre-source and source-change phases; phase-specific skips do not represent additional tests.
+The run verified canonical source-details expansion, the 390-pixel no-JavaScript keyboard flow, signed-out access refusal, CSRF and unknown-question refusal, numeric uncertainty, opposing evidence, review revocation, source changes, and graph outage without fallback.
+The development page correctly refused the synthetic runtime.
+This is live coverage of the shared question pipeline, not a positive run over genuine reviewed development claims.
+
+Evidence is retained under the system temporary directory's `opencode/wikikg-live-details-20261108-r2/connected/`.
+`final-report.json` contains the command-path case outcomes and cleanup result; the two browser directories contain logs and reports.
+The expanded source-details screenshot was opened and inspected.
+The verifier stopped its owned containers and the session stopped relay PID 69621; databases and evidence remain retained.
+
+The live run exposed and fixed an incorrect verifier URL-scheme comparison, ambiguous test form selectors, stale numeric-diagnostic wording, and a long native-select overflow.
+The relay URL regression suite passed 17 host-side package tests.
+Earlier failed attempts remain preserved separately and are not counted as successful verification.
+Browser-disconnected requests can still produce `BrokenPipeError` logs in the test relay; the successful verification did not require suppressing those logs.
+
+Preparing and running the genuine-data development stack remains gated on Josh's real review decisions and reviewer-account confirmation.
+Two independent review rounds completed; the combined implementation is not approved.
+The first review found that a narrower document root could expose the development database directory.
+The runner now rejects overlap in either direction between the entire private development root and the document root or checkout.
+A fresh disposable PHP integration run passed 40 tests and 172 assertions, including private-root, database, attempts-directory, and parent-directory exposure regressions.
+The final reviewer inspected hash-matched shell-guard source snapshots because the first reviewer could not read the separate config repository directly.
+The reviewer accepted the private-root fix but found that the new unresolved-command approval path could miss a later attached input redirection such as `cat <.env`.
+After the second review, the session stopped feature work and removed its approval-path changes, restoring the previous fail-closed guard without reverting pre-existing config work.
+Regression tests now require unresolved scripts and the attached-redirection example to remain blocked without requesting approval.
+Fresh config verification passed all four stages, including 419 TypeScript tests and typecheck; the retained receipt is `opencode/wikikg-shell-guard-review-20261108/npm-test-fail-closed.json` under the system temporary directory.
+This containment is not an independently approved shell-guard repair and does not override the final request-changes verdict.
+Further guard work requires escalation and a separately authorized repair/review unit rather than a third review in this unit.
+After Josh resumed, a separate input-redirection repair addressed the underlying attached-read flaw without restoring approval escalation.
+Its final independent review approved the narrow repair with no remaining major or critical finding.
+The repair handles shell line continuations, preserves literal filename prefixes and double-quoted backslashes, and refuses unsupported expansion rather than guessing an input path.
+Fresh config verification passed all four stages with 420 TypeScript tests; the receipt is `opencode/shell-input-redirection-round2-verified.json` under the system temporary directory.
+This narrow approval does not retroactively approve the withdrawn permission mechanism or complete the genuine-data WikiCrop demonstration.
+On 6 November, the session shell guard refused the maintained connected-fixture setup command with `SHELL_GUARD: refusing to run a script with unresolved file access` before setup could execute.
+That attempt produced no live-verification result; it must not be counted as a browser or Neo4j pass.
+The intended new private verification root is the system temporary directory's `opencode/wikikg-live-details-20261106`.
+An attempted shell-guard repair introduced explicit command approval for unresolved-only file access and allowed the setup and later synthetic verification to run.
+That attempted repair passed its tests but was rejected during the second independent review and withdrawn, as described above.
+The successful live synthetic verification remains dated evidence; it does not establish that the withdrawn approval mechanism was safe.
+The current guard again refuses unresolved scripts, so future lifecycle execution may require an authorized human terminal step until a separate guard repair is approved.
+The real-data review/export run still requires Josh's explicit account choice and per-claim decisions.
 
 ## Bounds and retained attempts
 

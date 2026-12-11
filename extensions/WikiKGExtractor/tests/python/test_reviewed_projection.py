@@ -205,9 +205,19 @@ class FakeTransaction:
                         "expected_evidence_count": metadata["evidence_count"],
                         "claim_nodes": claim_nodes,
                         "evidence_nodes": evidence_nodes,
+                        "content_digest": metadata.get("content_digest"),
                     }
                 ]
             )
+
+        if query == reviewed_projection.SET_GENERATION_DIGEST_QUERY:
+            if self.read_only:
+                raise AssertionError("write query used in execute_read")
+            metadata = self.state["generations"].get(parameters["generation"])
+            if metadata is None:
+                return FakeResult()
+            metadata["content_digest"] = parameters["content_digest"]
+            return FakeResult([{ "content_digest": parameters["content_digest"] }])
 
         if query == reviewed_projection.VERIFY_CLAIMS_QUERY:
             generation = parameters["generation"]
@@ -357,6 +367,39 @@ class FakeTransaction:
                 return FakeResult()
             return FakeResult([{"active_generation": generation}])
 
+        if query == reviewed_projection.ACTIVE_STATE_QUERY:
+            return FakeResult(
+                [
+                    {
+                        "active_generation": self.state["active_generation"],
+                        "active_epoch": self.state["active_epoch"],
+                    }
+                ]
+            )
+
+        if query == reviewed_projection.ROLLBACK_QUERY:
+            if self.read_only:
+                raise AssertionError("write query used in execute_read")
+            generation = parameters["generation"]
+            if self.owner.advance_epoch_before_rollback:
+                self.owner.advance_epoch_before_rollback = False
+                self.state["active_epoch"] += 1
+            if self.state["active_epoch"] != parameters["expected_epoch"]:
+                return FakeResult()
+            record = self.state["generations"].get(generation)
+            if record is None or record.get("state") != "ready":
+                return FakeResult()
+            self.state["active_generation"] = generation
+            self.state["active_epoch"] = parameters["expected_epoch"] + 1
+            return FakeResult(
+                [
+                    {
+                        "active_generation": generation,
+                        "active_epoch": self.state["active_epoch"],
+                    }
+                ]
+            )
+
         if query == reviewed_projection.LOOKUP_QUERY:
             generation = self.state["active_generation"]
             if generation is None:
@@ -462,6 +505,7 @@ class FakeDriver:
         self.fail_batch_attempt: int | None = None
         self.fail_after_switch_write = False
         self.advance_epoch_before_switch = False
+        self.advance_epoch_before_rollback = False
         self.advance_before_confirm: str | None = None
         self.closed = False
 
@@ -961,6 +1005,198 @@ class ReviewedProjectionTest(unittest.TestCase):
         self.assertEqual(
             self.driver.state["generations"][next(iter(new_generation))]["state"],
             "building",
+        )
+
+    def test_rollback_restores_previous_generation_and_reads_only_it(self) -> None:
+        first = reviewed_projection.load_projection(
+            _document([_property_claim(1)]), self.driver
+        )
+        second = reviewed_projection.load_projection(
+            _document([_property_claim(2)]), self.driver
+        )
+        before_epoch = self.driver.state["active_epoch"]
+
+        result = reviewed_projection.rollback_projection(
+            self.driver, generation=first["generation"]
+        )
+
+        self.assertTrue(result["restored"])
+        self.assertEqual(result["previous_generation"], second["generation"])
+        self.assertEqual(self.driver.state["active_generation"], first["generation"])
+        self.assertEqual(self.driver.state["active_epoch"], before_epoch + 1)
+        response = reviewed_projection.lookup_projection(
+            self.driver,
+            claim_type="property",
+            subject_type="Crop",
+            subject_id="crop:rice",
+            predicate="yield",
+        )
+        self.assertEqual(
+            [record["claim_id"] for record in response["results"]],
+            [_hash("claim:1")],
+        )
+
+    def test_rollback_is_idempotent_for_the_active_generation(self) -> None:
+        first = reviewed_projection.load_projection(
+            _document([_property_claim(1)]), self.driver
+        )
+        before_epoch = self.driver.state["active_epoch"]
+
+        result = reviewed_projection.rollback_projection(
+            self.driver, generation=first["generation"]
+        )
+
+        self.assertFalse(result["restored"])
+        self.assertEqual(self.driver.state["active_generation"], first["generation"])
+        self.assertEqual(self.driver.state["active_epoch"], before_epoch)
+
+    def test_rollback_refuses_a_missing_generation(self) -> None:
+        reviewed_projection.load_projection(_document([_property_claim(1)]), self.driver)
+        with self.assertRaisesRegex(ProjectionError, "generation not found"):
+            reviewed_projection.rollback_projection(self.driver, generation="0" * 64)
+
+    def test_rollback_refuses_a_generation_with_missing_claims(self) -> None:
+        first = reviewed_projection.load_projection(
+            _document([_property_claim(1)]), self.driver
+        )
+        second = reviewed_projection.load_projection(
+            _document([_property_claim(2)]), self.driver
+        )
+        del self.driver.state["claims"][(first["generation"], f"{1:064x}")]
+
+        with self.assertRaisesRegex(ProjectionError, "incomplete"):
+            reviewed_projection.rollback_projection(
+                self.driver, generation=first["generation"]
+            )
+        self.assertEqual(self.driver.state["active_generation"], second["generation"])
+
+    def test_rollback_refuses_a_building_generation(self) -> None:
+        first = reviewed_projection.load_projection(
+            _document([_property_claim(1)]), self.driver
+        )
+        self.driver.fail_batch_attempt = self.driver.batch_attempts + 1
+        with self.assertRaisesRegex(RuntimeError, "injected batch failure"):
+            reviewed_projection.load_projection(
+                _document([_property_claim(2)]), self.driver
+            )
+        building = next(
+            generation
+            for generation in self.driver.state["generations"]
+            if generation != first["generation"]
+        )
+        self.assertEqual(
+            self.driver.state["generations"][building]["state"], "building"
+        )
+        with self.assertRaisesRegex(ProjectionError, "only a complete generation"):
+            reviewed_projection.rollback_projection(
+                self.driver, generation=building
+            )
+        self.assertEqual(self.driver.state["active_generation"], first["generation"])
+
+    def test_rollback_loses_the_race_to_a_newer_activation(self) -> None:
+        first = reviewed_projection.load_projection(
+            _document([_property_claim(1)]), self.driver
+        )
+        second = reviewed_projection.load_projection(
+            _document([_property_claim(2)]), self.driver
+        )
+        self.driver.advance_epoch_before_rollback = True
+
+        with self.assertRaisesRegex(ProjectionError, "changed during rollback"):
+            reviewed_projection.rollback_projection(
+                self.driver, generation=first["generation"]
+            )
+        self.assertEqual(self.driver.state["active_generation"], second["generation"])
+
+    def _rollback_corruption_fixture(self, claim_factory) -> tuple[str, str, int]:
+        first = reviewed_projection.load_projection(
+            _document([claim_factory(1)]), self.driver
+        )
+        second = reviewed_projection.load_projection(
+            _document([claim_factory(2)]), self.driver
+        )
+        return first["generation"], second["generation"], self.driver.state["active_epoch"]
+
+    def _assert_rollback_refused(self, target: str, active: str, epoch: int, pattern: str) -> None:
+        with self.assertRaisesRegex(ProjectionError, pattern):
+            reviewed_projection.rollback_projection(self.driver, generation=target)
+        self.assertEqual(self.driver.state["active_generation"], active)
+        self.assertEqual(self.driver.state["active_epoch"], epoch)
+
+    def _claim_key(self, generation: str, index: int) -> tuple[str, str]:
+        return (generation, f"{index:064x}")
+
+    def test_rollback_rejects_count_preserving_payload_corruption(self) -> None:
+        first, second, epoch = self._rollback_corruption_fixture(_property_claim)
+        key = self._claim_key(first, 1)
+        claim = self.driver.state["claims"][key]
+        parsed = reviewed_projection._parse_manifest_json(claim["claim_json"])
+        parsed["value"] = "999 tonnes/ha"
+        claim["value"] = "999 tonnes/ha"
+        claim["claim_json"] = reviewed_projection.canonical_json(parsed)
+
+        self._assert_rollback_refused(first, second, epoch, "content digest")
+
+    def test_rollback_rejects_count_preserving_object_link_corruption(self) -> None:
+        first, second, epoch = self._rollback_corruption_fixture(_relationship_claim)
+        key = self._claim_key(first, 1)
+        self.driver.state["object_links"][key] = [("Variety", "other:variety")]
+
+        self._assert_rollback_refused(first, second, epoch, "object link")
+
+    def test_rollback_rejects_count_preserving_evidence_link_corruption(self) -> None:
+        first, second, epoch = self._rollback_corruption_fixture(_property_claim)
+        key = self._claim_key(first, 1)
+        self.driver.state["evidence_links"][key] = []
+
+        self._assert_rollback_refused(first, second, epoch, "evidence links")
+
+    def test_rollback_rejects_count_preserving_snapshot_hash_corruption(self) -> None:
+        first, second, epoch = self._rollback_corruption_fixture(_property_claim)
+        key = self._claim_key(first, 1)
+        claim = self.driver.state["claims"][key]
+        parsed = reviewed_projection._parse_manifest_json(claim["claim_json"])
+        parsed["snapshot_hash"] = "f" * 64
+        claim["snapshot_hash"] = "f" * 64
+        claim["claim_json"] = reviewed_projection.canonical_json(parsed)
+
+        self._assert_rollback_refused(first, second, epoch, "content digest")
+
+    def test_rollback_rejects_count_preserving_watermark_corruption(self) -> None:
+        first, second, epoch = self._rollback_corruption_fixture(_property_claim)
+        self.driver.state["generations"][first]["source_watermark"] = "e" * 64
+
+        self._assert_rollback_refused(first, second, epoch, "content digest")
+
+    def test_rollback_rejects_count_preserving_evidence_payload_corruption(self) -> None:
+        first, second, epoch = self._rollback_corruption_fixture(_property_claim)
+        key = next(
+            item for item in self.driver.state["evidence"] if item[0] == first
+        )
+        evidence = self.driver.state["evidence"][key]
+        parsed = reviewed_projection._parse_manifest_json(evidence["evidence_json"])
+        parsed["supporting_span"] = "altered span"
+        parsed["source_offset_end"] = len("altered span")
+        parsed["span_hash"] = hashlib.sha256(b"altered span").hexdigest()
+        evidence["supporting_span"] = parsed["supporting_span"]
+        evidence["source_offset_end"] = parsed["source_offset_end"]
+        evidence["span_hash"] = parsed["span_hash"]
+        evidence["evidence_json"] = reviewed_projection.canonical_json(parsed)
+
+        self._assert_rollback_refused(first, second, epoch, "content digest")
+
+    def test_rollback_refuses_a_generation_without_a_content_digest(self) -> None:
+        first = reviewed_projection.load_projection(
+            _document([_property_claim(1)]), self.driver
+        )
+        second = reviewed_projection.load_projection(
+            _document([_property_claim(2)]), self.driver
+        )
+        del self.driver.state["generations"][first["generation"]]["content_digest"]
+
+        self._assert_rollback_refused(
+            first["generation"], second["generation"],
+            self.driver.state["active_epoch"], "no content digest"
         )
 
     def test_export_with_no_approved_claims_activates_an_empty_generation(self) -> None:

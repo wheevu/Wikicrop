@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 EXTENSION_ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 SCHEMA_PATH = EXTENSION_ROOT / "schema" / "reviewed-projection.v1.schema.json"
+SCHEMA_V2_PATH = EXTENSION_ROOT / "schema" / "reviewed-projection.v2.schema.json"
 PASSWORD_ENV = "WIKIKG_NEO4J_PASSWORD"
 MAX_MANIFEST_BYTES = 64 * 1024 * 1024
 MAX_LOOKUP_RESULTS = 100
@@ -26,6 +27,7 @@ BATCH_SIZE = 200
 MAX_NEO4J_INTEGER = 2**63 - 1
 ACTIVE_KEY = "wikikg.reviewed-projection.active.v1"
 ENTITY_TYPES = ("Crop", "Variety", "Pest")
+ENTITY_TYPES_V2 = ("Crop", "Variety", "Pest", "Region")
 CLAIM_TYPES = ("property", "relationship")
 
 LABEL_GENERATION = "WikiKGReviewedProjectionGeneration"
@@ -165,7 +167,8 @@ RETURN generation.state AS state,
        generation.claim_count AS expected_claim_count,
        generation.evidence_count AS expected_evidence_count,
        claim_nodes,
-       count(evidence) AS evidence_nodes
+       count(evidence) AS evidence_nodes,
+       generation.content_digest AS content_digest
 """
 
 VERIFY_CLAIMS_QUERY = """
@@ -235,6 +238,15 @@ RETURN evidence.snapshot_id AS snapshot_id,
        evidence.span_hash AS span_hash
 """
 
+# Persist the digest of the verified content. Rollback recomputes it from the
+# stored nodes; a payload, link, hash or watermark change that keeps counts
+# stable still changes this digest.
+SET_GENERATION_DIGEST_QUERY = """
+MATCH (generation:WikiKGReviewedProjectionGeneration {generation: $generation})
+SET generation.content_digest = $content_digest
+RETURN generation.content_digest AS content_digest
+"""
+
 # The dummy property write acquires the active-pointer write lock before the
 # epoch is read, so a competing activation either commits first or fails the
 # epoch check. Without it, two readers can both observe one epoch and both
@@ -269,6 +281,35 @@ REMOVE active._wikikg_lock
 WITH generation, active
 WHERE active.generation = $generation
 RETURN active.generation AS active_generation
+"""
+
+# Read the active pointer and its epoch before a rollback. The epoch is the
+# optimistic guard: a concurrent activation changes it, and the rollback query
+# then matches nothing instead of silently overwriting newer work.
+ACTIVE_STATE_QUERY = """
+MATCH (active:WikiKGReviewedProjectionActive {key: $active_key})
+RETURN active.generation AS active_generation,
+       coalesce(active.epoch, 0) AS active_epoch
+"""
+
+# Restore a previously complete generation. It must still be complete: the
+# caller verifies node counts against the generation metadata in the same
+# transaction before this statement runs. The pointer write takes the same
+# lock and epoch guard as a forward activation.
+ROLLBACK_QUERY = """
+MATCH (target:WikiKGReviewedProjectionGeneration {generation: $generation})
+WHERE target.state = 'ready'
+MATCH (active:WikiKGReviewedProjectionActive {key: $active_key})
+SET active._wikikg_lock = true
+REMOVE active._wikikg_lock
+WITH target, active, coalesce(active.epoch, 0) AS current_epoch
+WHERE current_epoch = $expected_epoch
+SET active.generation = target.generation,
+    active.schema_version = target.schema_version,
+    active.source_watermark = target.source_watermark,
+    active.epoch = current_epoch + 1
+RETURN active.generation AS active_generation,
+       active.epoch AS active_epoch
 """
 
 LOOKUP_QUERY = """
@@ -400,7 +441,13 @@ def validate_manifest_document(document: Any) -> dict[str, Any]:
         ) from error
 
     try:
-        schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+        target_schema = (
+            SCHEMA_V2_PATH
+            if isinstance(document, dict)
+            and document.get("schema_version") == "wikikg.reviewed-projection.v2"
+            else SCHEMA_PATH
+        )
+        schema = json.loads(target_schema.read_text(encoding="utf-8"))
         jsonschema.Draft202012Validator(schema).validate(document)
     except jsonschema.ValidationError as error:
         raise ProjectionError(
@@ -545,6 +592,14 @@ def validate_local_bolt_uri(uri: str) -> str:
             is_loopback = ipaddress.ip_address(hostname).is_loopback
         except ValueError:
             is_loopback = False
+    if not is_loopback and os.environ.get("WIKIKG_ALLOW_DOCKER_GRAPH") == "1" and hostname.lower() == "graph":
+        import socket
+        try:
+            resolved_ip = ipaddress.ip_address(socket.gethostbyname(hostname))
+            if resolved_ip.is_private or resolved_ip.is_loopback:
+                return uri
+        except OSError:
+            pass
     if not is_loopback:
         raise ProjectionError("Neo4j URI must be a local bolt:// loopback address")
     return uri
@@ -575,6 +630,30 @@ def _generation_metadata(document: dict[str, Any]) -> dict[str, Any]:
         "claim_count": len(document["claims"]),
         "evidence_count": sum(len(claim["evidence"]) for claim in document["claims"]),
     }
+
+
+def _generation_digest(
+    metadata: dict[str, Any],
+    claim_jsons: list[str],
+    evidence_jsons: list[str],
+) -> str:
+    """Digest the exact stored payloads plus the generation metadata.
+
+    Raw canonical strings are used, not re-parsed objects, so a value that
+    round-trips through JSON differently still changes the digest.
+    """
+    payload = {
+        "metadata": {
+            "schema_version": metadata["schema_version"],
+            "snapshot_count": metadata["snapshot_count"],
+            "source_watermark": metadata["source_watermark"],
+            "claim_count": metadata["claim_count"],
+            "evidence_count": metadata["evidence_count"],
+        },
+        "claims": sorted(claim_jsons),
+        "evidence": sorted(evidence_jsons),
+    }
+    return hashlib.sha256(canonical_json(payload).encode("utf-8")).hexdigest()
 
 
 def _ensure_generation(
@@ -809,6 +888,23 @@ def _verify_and_switch(
         if any(record.get(field) != expected.get(field) for field in evidence_scalar_fields):
             raise ProjectionError("staged evidence fields do not match the manifest")
 
+    digest = _generation_digest(
+        metadata,
+        [canonical_json(claim) for claim in document["claims"]],
+        [
+            canonical_json(evidence)
+            for claim in document["claims"]
+            for evidence in claim["evidence"]
+        ],
+    )
+    stored = transaction.run(
+        SET_GENERATION_DIGEST_QUERY,
+        generation=generation,
+        content_digest=digest,
+    ).single()
+    if stored is None or stored.get("content_digest") != digest:
+        raise ProjectionError("Neo4j did not store the verified content digest")
+
     if is_active:
         confirmed = transaction.run(
             CONFIRM_ACTIVE_QUERY,
@@ -886,6 +982,255 @@ def load_projection(document: Any, driver: Any) -> dict[str, Any]:
     }
 
 
+def _validate_generation_id(value: str) -> str:
+    if (
+        not isinstance(value, str)
+        or len(value) != 64
+        or any(character not in "0123456789abcdef" for character in value)
+    ):
+        raise ProjectionError("generation must be a 64-character lowercase hex digest")
+    return value
+
+
+def _verify_generation_content(
+    transaction: Any,
+    generation: str,
+    record: dict[str, Any],
+) -> None:
+    """Prove a ready generation still matches the content it was activated with.
+
+    Counts alone are not integrity: a payload, object link, evidence link,
+    snapshot hash or watermark can change while every count stays identical.
+    The stored digest is the anchor; without it the generation cannot be
+    proven and rollback refuses rather than guessing.
+    """
+    if (
+        record.get("claim_nodes") != record.get("expected_claim_count")
+        or record.get("evidence_nodes") != record.get("expected_evidence_count")
+    ):
+        raise ProjectionError("generation content is incomplete")
+    stored_digest = record.get("content_digest")
+    if (
+        not isinstance(stored_digest, str)
+        or len(stored_digest) != 64
+        or any(character not in "0123456789abcdef" for character in stored_digest)
+    ):
+        raise ProjectionError(
+            "generation has no content digest and cannot be proven complete"
+        )
+
+    claim_records = [
+        item
+        for item in _record_list(transaction.run(VERIFY_CLAIMS_QUERY, generation=generation))
+        if item.get("snapshot_id") is not None
+    ]
+    evidence_records = _record_list(
+        transaction.run(VERIFY_EVIDENCE_QUERY, generation=generation)
+    )
+    entity_records = _record_list(
+        transaction.run(VERIFY_ENTITIES_QUERY, generation=generation)
+    )
+
+    claims: dict[str, dict[str, Any]] = {}
+    expected_evidence: set[tuple[str, str]] = set()
+    expected_entities: set[tuple[str, str]] = set()
+    for item in claim_records:
+        snapshot_id = item.get("snapshot_id")
+        claim_json = item.get("claim_json")
+        if not isinstance(snapshot_id, str) or not isinstance(claim_json, str):
+            raise ProjectionError("generation contains a malformed claim node")
+        claim = _parse_manifest_json(claim_json)
+        if not isinstance(claim, dict) or canonical_json(claim) != claim_json:
+            raise ProjectionError("generation claim payload is not canonical")
+        if claim.get("snapshot_id") != snapshot_id:
+            raise ProjectionError("generation claim snapshot identity is inconsistent")
+        properties = {
+            "claim_id": claim.get("claim_id"),
+            "snapshot_hash": claim.get("snapshot_hash"),
+            "review_version": claim.get("review_version"),
+            "claim_type": claim.get("claim_type"),
+            "predicate": claim.get("predicate"),
+            "qualifiers_json": canonical_json(claim.get("qualifiers")),
+            "value": claim.get("value") if claim.get("claim_type") == "property" else None,
+        }
+        for field, expected in properties.items():
+            if item.get(field) != expected:
+                raise ProjectionError(f"generation claim field {field} is inconsistent")
+        subject = claim.get("subject") or {}
+        if (
+            item.get("subject_links") != 1
+            or item.get("subject_types") != [subject.get("type")]
+            or item.get("subject_ids") != [subject.get("id")]
+        ):
+            raise ProjectionError("generation subject link is inconsistent")
+        expected_entities.add((subject.get("type"), subject.get("id")))
+        obj = claim.get("object")
+        if obj is not None:
+            if (
+                item.get("object_links") != 1
+                or item.get("object_types") != [obj.get("type")]
+                or item.get("object_ids") != [obj.get("id")]
+            ):
+                raise ProjectionError("generation object link is inconsistent")
+            expected_entities.add((obj.get("type"), obj.get("id")))
+        elif item.get("object_links") != 0:
+            raise ProjectionError("generation has an object link without an object")
+        evidence_ids = [evidence.get("evidence_id") for evidence in claim.get("evidence", [])]
+        if (
+            item.get("evidence_links") != len(evidence_ids)
+            or set(item.get("evidence_ids") or []) != set(evidence_ids)
+            or (evidence_ids and set(item.get("evidence_snapshot_ids") or []) != {snapshot_id})
+        ):
+            raise ProjectionError("generation evidence links are inconsistent")
+        for evidence_id in evidence_ids:
+            expected_evidence.add((snapshot_id, evidence_id))
+        claims[snapshot_id] = claim
+
+    actual_evidence: set[tuple[str, str]] = set()
+    for item in evidence_records:
+        snapshot_id = item.get("snapshot_id")
+        evidence_id = item.get("evidence_id")
+        evidence_json = item.get("evidence_json")
+        if not isinstance(evidence_json, str):
+            raise ProjectionError("generation contains a malformed evidence node")
+        evidence = _parse_manifest_json(evidence_json)
+        if not isinstance(evidence, dict) or canonical_json(evidence) != evidence_json:
+            raise ProjectionError("generation evidence payload is not canonical")
+        if evidence.get("evidence_id") != evidence_id or evidence.get("page_id") != item.get("page_id"):
+            raise ProjectionError("generation evidence identity is inconsistent")
+        for field in (
+            "revision_id",
+            "content_hash",
+            "page_title",
+            "extraction_method",
+            "extractor_version",
+            "location_type",
+            "source_offset_start",
+            "source_offset_end",
+            "span_hash",
+        ):
+            if evidence.get(field) != item.get(field):
+                raise ProjectionError(f"generation evidence field {field} is inconsistent")
+        span = evidence.get("supporting_span")
+        if not isinstance(span, str) or not span:
+            raise ProjectionError("generation evidence has no supporting span")
+        if hashlib.sha256(span.encode("utf-8")).hexdigest() != item.get("span_hash"):
+            raise ProjectionError("generation evidence span hash is inconsistent")
+        actual_evidence.add((snapshot_id, evidence_id))
+    if actual_evidence != expected_evidence:
+        raise ProjectionError("generation evidence identities do not match the claims")
+
+    actual_entities = {
+        (item.get("entity_type"), item.get("entity_id")) for item in entity_records
+    }
+    if actual_entities != expected_entities:
+        raise ProjectionError("generation entity identities or orphans do not match the claims")
+
+    digest = _generation_digest(
+        {
+            "schema_version": record.get("schema_version"),
+            "snapshot_count": record.get("snapshot_count"),
+            "source_watermark": record.get("source_watermark"),
+            "claim_count": record.get("expected_claim_count"),
+            "evidence_count": record.get("expected_evidence_count"),
+        },
+        [item["claim_json"] for item in claim_records],
+        [item["evidence_json"] for item in evidence_records],
+    )
+    if digest != stored_digest:
+        raise ProjectionError("generation content digest does not match its stored digest")
+
+
+def _rollback(transaction: Any, generation: str) -> dict[str, Any]:
+    """Activate any ready generation whose integrity still verifies.
+
+    This is not proof that the target was previously active: no activation
+    history is retained, so the result reports `previous_generation` as the
+    pointer that was replaced, not as lineage. Verification covers claim and
+    evidence payloads, subject/object/evidence links, entity orphans, snapshot
+    hashes and the watermark through the stored content digest. The pointer
+    write uses the same epoch guard as a forward activation, so a concurrent
+    activation wins and this rollback matches nothing instead of overwriting
+    it.
+    """
+    record = transaction.run(
+        VERIFY_GENERATION_QUERY, generation=generation
+    ).single()
+    if record is None:
+        raise ProjectionError("generation not found")
+    if record.get("state") != "ready":
+        raise ProjectionError("only a complete generation can be restored")
+    _verify_generation_content(transaction, generation, record=record)
+
+    active = transaction.run(ACTIVE_STATE_QUERY, active_key=ACTIVE_KEY).single()
+    current_generation = None if active is None else active.get("active_generation")
+    current_epoch = 0 if active is None else active.get("active_epoch", 0)
+    if current_generation == generation:
+        return {
+            "generation": generation,
+            "active": True,
+            "restored": False,
+            "active_epoch": current_epoch,
+        }
+
+    switched = transaction.run(
+        ROLLBACK_QUERY,
+        generation=generation,
+        active_key=ACTIVE_KEY,
+        expected_epoch=current_epoch,
+    ).single()
+    if switched is None or switched.get("active_generation") != generation:
+        raise ProjectionError("the active generation changed during rollback")
+    return {
+        "generation": generation,
+        "active": True,
+        "restored": True,
+        "semantics": "activate_verified_ready_generation",
+        "previous_generation": current_generation,
+        "history_retained": False,
+        "active_epoch": switched.get("active_epoch"),
+    }
+
+
+def rollback_projection(driver: Any, *, generation: str) -> dict[str, Any]:
+    """Switch the active pointer back to a complete earlier generation."""
+    generation = _validate_generation_id(generation)
+    with driver.session() as session:
+        return session.execute_write(_rollback, generation)
+
+
+def status_projection(driver: Any) -> dict[str, Any]:
+    """Return current Neo4j active generation pointer and ready generation count."""
+    with driver.session() as session:
+        def _read(tx: Any) -> dict[str, Any]:
+            active = tx.run(ACTIVE_STATE_QUERY, active_key=ACTIVE_KEY).single()
+            ready_rows = tx.run(
+                """
+                MATCH (gen:WikiKGReviewedProjectionGeneration)
+                WHERE gen.state = 'ready'
+                RETURN gen.generation AS generation
+                ORDER BY gen.generation
+                """
+            )
+            ready = [str(r["generation"]) for r in ready_rows if r.get("generation")]
+            if active is None:
+                return {
+                    "status": "no-active-generation",
+                    "active_key": ACTIVE_KEY,
+                    "active_generation": None,
+                    "ready_generations": ready,
+                }
+            return {
+                "status": "active",
+                "active_key": ACTIVE_KEY,
+                "active_generation": active.get("active_generation"),
+                "active_epoch": active.get("active_epoch", 0),
+                "ready_generations": ready,
+            }
+
+        return session.execute_read(_read)
+
+
 def _lookup_records(transaction: Any, parameters: dict[str, Any]) -> list[dict[str, Any]]:
     result = transaction.run(LOOKUP_QUERY, **parameters)
     return _record_list(result)
@@ -902,8 +1247,8 @@ def lookup_projection(
 ) -> dict[str, Any]:
     if claim_type not in CLAIM_TYPES:
         raise ProjectionError("claim_type must be property or relationship")
-    if subject_type not in ENTITY_TYPES:
-        raise ProjectionError("subject_type must be Crop, Variety, or Pest")
+    if subject_type not in ENTITY_TYPES_V2:
+        raise ProjectionError("subject_type must be Crop, Variety, Pest, or Region")
     subject_id = _require_lookup_text(subject_id, "subject_id", 4096)
     predicate = _require_lookup_text(predicate, "predicate", 1024)
     if type(limit) is not int or not 1 <= limit <= MAX_LOOKUP_RESULTS:
@@ -992,6 +1337,7 @@ def build_parser() -> argparse.ArgumentParser:
     examples = """Examples:
   python3 reviewed_projection.py validate --manifest <manifest.json>
   python3 reviewed_projection.py load --manifest <manifest.json> --uri bolt://127.0.0.1:7687
+  python3 reviewed_projection.py rollback --generation <generation> --uri bolt://127.0.0.1:7687
   python3 reviewed_projection.py lookup --uri bolt://127.0.0.1:7687 --claim-type property --subject-type Crop --subject-id <entity-id> --predicate <predicate>
 """
     parser = argparse.ArgumentParser(
@@ -1033,7 +1379,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_database_arguments(lookup_parser)
     lookup_parser.add_argument("--claim-type", choices=CLAIM_TYPES, required=True)
-    lookup_parser.add_argument("--subject-type", choices=ENTITY_TYPES, required=True)
+    lookup_parser.add_argument("--subject-type", choices=ENTITY_TYPES_V2, required=True)
     lookup_parser.add_argument("--subject-id", required=True, metavar="<entity-id>")
     lookup_parser.add_argument("--predicate", required=True, metavar="<predicate>")
     lookup_parser.add_argument(
@@ -1042,6 +1388,30 @@ def build_parser() -> argparse.ArgumentParser:
         default=20,
         help=f"maximum results (1-{MAX_LOOKUP_RESULTS}; default: 20)",
     )
+
+    rollback_parser = subparsers.add_parser(
+        "rollback",
+        help="activate a verified ready generation",
+        description=(
+            "Atomically switch the active pointer to a ready generation whose "
+            "content digest still verifies. This does not claim the target was "
+            "previously active; no activation history is retained."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Example: python3 reviewed_projection.py rollback "
+            "--generation <generation> --uri bolt://127.0.0.1:7687"
+        ),
+    )
+    _add_database_arguments(rollback_parser)
+    rollback_parser.add_argument("--generation", required=True, metavar="<generation>")
+
+    status_parser = subparsers.add_parser(
+        "status",
+        help="report active Neo4j projection generation and ready count",
+        description="Inspect the active Neo4j projection pointer without modifying data.",
+    )
+    _add_database_arguments(status_parser)
     return parser
 
 
@@ -1083,6 +1453,10 @@ def main(argv: list[str] | None = None) -> int:
             if args.command == "load":
                 document = read_manifest_file(args.manifest)
                 result = load_projection(document, driver)
+            elif args.command == "rollback":
+                result = rollback_projection(driver, generation=args.generation)
+            elif args.command == "status":
+                result = status_projection(driver)
             else:
                 result = lookup_projection(
                     driver,

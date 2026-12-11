@@ -1,0 +1,170 @@
+{
+  "schema_version": "wikikg.week11-mini-study.v2",
+  "description": "Deterministic week-11 mini-study: reviewed graph arm versus a text-only baseline over the same four-page demo corpus. Expansion v2 adds coverage for missing subjects, false parentage claims, and a second property.",
+  "release": {
+    "watermark": "91303d28c8bb5d8069388ba1920d5d266f199f2ed1155ebfa73b3d7d2ae35628",
+    "claim_count": 4,
+    "snapshot_count": 45
+  },
+  "questions": [
+    {
+      "id": "om5451-parents",
+      "label": "OM5451 có nguồn gốc lai từ những giống lúa nào?",
+      "kind": "parentage",
+      "subject": "OM5451",
+      "predicate": "CROSSBRED_FROM",
+      "reference_status": "answered",
+      "reference_objects": [
+        "Jasmine 85",
+        "OM2490"
+      ],
+      "page": "Lúa OM5451"
+    },
+    {
+      "id": "omcs2000-parents",
+      "label": "OMCS2000 có nguồn gốc lai từ những giống lúa nào?",
+      "kind": "parentage",
+      "subject": "OMCS2000",
+      "predicate": "CROSSBRED_FROM",
+      "reference_status": "answered",
+      "reference_objects": [
+        "MRC19399",
+        "OM1723"
+      ],
+      "page": "Lúa OMCS2000"
+    },
+    {
+      "id": "om5451-growth-duration",
+      "label": "Thời gian sinh trưởng của OM5451 là bao nhiêu?",
+      "kind": "property",
+      "subject": "OM5451",
+      "predicate": "growth_duration",
+      "reference_status": "answered",
+      "reference_value": "95-105 ngày",
+      "page": "Lúa OM5451"
+    },
+    {
+      "id": "jasmine85-descendant-under-100-days-blast-resistance",
+      "label": "Tìm giống lúa có thời gian sinh trưởng dưới 100 ngày, lai tạo từ giống Jasmine 85 và có khả năng kháng bệnh đạo ôn.",
+      "kind": "cross_reference",
+      "subject": "Jasmine 85",
+      "predicate": "CROSSBRED_FROM",
+      "reference_status": "partial",
+      "page": "Lúa OM5451"
+    },
+    {
+      "id": "jasmine85-parents",
+      "label": "Jasmine 85 có nguồn gốc lai từ những giống lúa nào?",
+      "kind": "missing",
+      "subject": "Jasmine 85",
+      "predicate": "CROSSBRED_FROM",
+      "reference_status": "refused",
+      "page": ""
+    },
+    {
+      "id": "om5451-market-price",
+      "label": "Giá lúa OM5451 hôm nay bao nhiêu?",
+      "kind": "out_of_scope",
+      "subject": "OM5451",
+      "predicate": "market_price",
+      "reference_status": "out_of_scope",
+      "page": ""
+    },
+    {
+      "id": "om5451-parent-jasmine85",
+      "label": "OM5451 có phải lai từ Jasmine 85?",
+      "kind": "claim_check",
+      "subject": "OM5451",
+      "predicate": "CROSSBRED_FROM",
+      "object": "Jasmine 85",
+      "reference_status": "answered",
+      "page": "Lúa OM5451"
+    },
+    {
+      "id": "om5451-parent-om2490",
+      "label": "OM5451 có phải lai từ OM2490?",
+      "kind": "claim_check",
+      "subject": "OM5451",
+      "predicate": "CROSSBRED_FROM",
+      "object": "OM2490",
+      "reference_status": "answered",
+      "page": "Lúa OM5451"
+    },
+    {
+      "id": "omcs2000-parent-mrc19399",
+      "label": "OMCS2000 có phải lai từ MRC19399?",
+      "kind": "claim_check",
+      "subject": "OMCS2000",
+      "predicate": "CROSSBRED_FROM",
+      "object": "MRC19399",
+      "reference_status": "answered",
+      "page": "Lúa OMCS2000"
+    },
+    {
+      "id": "omcs2000-parent-om1723",
+      "label": "OMCS2000 có phải lai từ OM1723?",
+      "kind": "claim_check",
+      "subject": "OMCS2000",
+      "predicate": "CROSSBRED_FROM",
+      "object": "OM1723",
+      "reference_status": "answered",
+      "page": "Lúa OMCS2000"
+    },
+    {
+      "id": "omcs2000-growth-duration",
+      "label": "Thời gian sinh trưởng của OMCS2000 là bao nhiêu?",
+      "kind": "property",
+      "subject": "OMCS2000",
+      "predicate": "growth_duration",
+      "reference_status": "refused",
+      "page": "Lúa OMCS2000"
+    },
+    {
+      "id": "om5451-yield",
+      "label": "Năng suất của OM5451 là bao nhiêu tấn/ha?",
+      "kind": "out_of_scope",
+      "subject": "OM5451",
+      "predicate": "yield",
+      "reference_status": "out_of_scope",
+      "page": ""
+    },
+    {
+      "id": "om2490-parents",
+      "label": "OM2490 có nguồn gốc lai từ những giống lúa nào?",
+      "kind": "missing",
+      "subject": "OM2490",
+      "predicate": "CROSSBRED_FROM",
+      "reference_status": "refused",
+      "page": ""
+    },
+    {
+      "id": "rvt-parents",
+      "label": "Lúa RVT có nguồn gốc lai từ những giống lúa nào?",
+      "kind": "missing",
+      "subject": "RVT",
+      "predicate": "CROSSBRED_FROM",
+      "reference_status": "refused",
+      "page": "Lúa RVT"
+    },
+    {
+      "id": "om5451-parent-ir64",
+      "label": "OM5451 có phải lai từ IR64?",
+      "kind": "claim_check",
+      "subject": "OM5451",
+      "predicate": "CROSSBRED_FROM",
+      "object": "IR64",
+      "reference_status": "refused",
+      "page": "Lúa OM5451"
+    },
+    {
+      "id": "omcs2000-parent-om5451",
+      "label": "OMCS2000 có phải lai từ OM5451?",
+      "kind": "claim_check",
+      "subject": "OMCS2000",
+      "predicate": "CROSSBRED_FROM",
+      "object": "OM5451",
+      "reference_status": "refused",
+      "page": "Lúa OMCS2000"
+    }
+  ]
+}

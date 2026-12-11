@@ -12,6 +12,7 @@ use stdClass;
  */
 class ClaimDocument {
 	private const SCHEMA_VERSION = '1.0';
+	private const SUPPORTED_CLAIM_SCHEMAS = [ '1.0', '2.0' ];
 	private const MAX_ARTIFACT_BYTES = 5242880;
 	private const MAX_CLAIMS = 500;
 	private const MAX_EVIDENCE_PER_CLAIM = 20;
@@ -296,19 +297,24 @@ class ClaimDocument {
 	 * @param array<string,array<string,mixed>> $rawPages
 	 */
 	private static function validateClaimDocument( array $document, array $rawPages ) {
-		if ( ( $document['schema_version'] ?? null ) !== self::SCHEMA_VERSION
+		$schemaVersion = $document['schema_version'] ?? null;
+		if ( !in_array( $schemaVersion, self::SUPPORTED_CLAIM_SCHEMAS, true )
 			|| !is_array( $document['metadata'] ?? null )
 			|| !is_array( $document['summary'] ?? null )
 			|| !is_array( $document['claims'] ?? null )
 			|| !array_is_list( $document['claims'] )
 			|| count( $document['claims'] ) > self::MAX_CLAIMS
 		) {
-			throw new RuntimeException( 'Candidate claims do not match schema version 1.0.' );
+			throw new RuntimeException( 'Candidate claims do not match a supported schema version.' );
+		}
+		if ( $schemaVersion === '2.0' && ( $document['ontology_version'] ?? null ) !== '1.0' ) {
+			throw new RuntimeException( 'Candidate claims v2 requires ontology_version 1.0.' );
 		}
 
 		$metadata = $document['metadata'];
+		$allowedMethods = $schemaVersion === '2.0' ? [ 'rules', 'ai', 'hybrid' ] : [ 'rules', 'ai' ];
 		if ( !self::nonEmptyString( $metadata['extractor_version'] ?? null )
-			|| !in_array( $metadata['extraction_method'] ?? null, [ 'rules', 'ai' ], true )
+			|| !in_array( $metadata['extraction_method'] ?? null, $allowedMethods, true )
 			|| ( $metadata['review_state'] ?? null ) !== 'pending'
 			|| !is_array( $metadata['source_pages'] ?? null )
 			|| !array_is_list( $metadata['source_pages'] )
@@ -342,7 +348,7 @@ class ClaimDocument {
 
 		$seenClaimIds = [];
 		foreach ( $document['claims'] as $claim ) {
-			self::validateClaim( $claim, $metadata, $rawPages, $sourcePages );
+			self::validateClaim( $claim, $schemaVersion, $metadata, $rawPages, $sourcePages );
 			if ( isset( $seenClaimIds[$claim['claim_id']] ) ) {
 				throw new RuntimeException( 'Candidate claims contain duplicate claim identities.' );
 			}
@@ -385,17 +391,22 @@ class ClaimDocument {
 	 * @param array<string,array<string,mixed>> $rawPages
 	 * @param array<string,array<string,mixed>> $sourcePages
 	 */
-	private static function validateClaim( $claim, array $metadata, array $rawPages, array $sourcePages ) {
+	private static function validateClaim( $claim, string $schemaVersion, array $metadata, array $rawPages, array $sourcePages ) {
 		if ( !is_array( $claim ) ) {
 			throw new RuntimeException( 'A candidate claim is not an object.' );
 		}
-		self::onlyKeys( $claim, [
+		$allowedKeys = [
 			'claim_id', 'claim_type', 'subject', 'predicate', 'object', 'value',
-			'qualifiers', 'evidence', 'traceability_complete', 'review'
-		] );
+			'qualifiers', 'evidence', 'traceability_complete', 'review',
+		];
+		if ( $schemaVersion === '2.0' ) {
+			$allowedKeys[] = 'extraction_method';
+			$allowedKeys[] = 'extractor_version';
+		}
+		self::onlyKeys( $claim, $allowedKeys );
 		if ( !self::isHash( $claim['claim_id'] ?? null )
 			|| !in_array( $claim['claim_type'] ?? null, [ 'relationship', 'property' ], true )
-			|| !self::validEntityRef( $claim['subject'] ?? null )
+			|| !self::validEntityRef( $claim['subject'] ?? null, $schemaVersion )
 			|| !self::nonEmptyString( $claim['predicate'] ?? null )
 			|| !is_array( $claim['qualifiers'] ?? null )
 			|| !is_array( $claim['evidence'] ?? null )
@@ -407,8 +418,14 @@ class ClaimDocument {
 		) {
 			throw new RuntimeException( 'A candidate claim is missing required schema fields.' );
 		}
+		if ( $schemaVersion === '2.0'
+			&& ( !in_array( $claim['extraction_method'] ?? null, [ 'rules', 'ai', 'hybrid' ], true )
+				|| !self::nonEmptyString( $claim['extractor_version'] ?? null ) )
+		) {
+			throw new RuntimeException( 'A v2 candidate claim is missing extraction_method or extractor_version.' );
+		}
 		if ( $claim['claim_type'] === 'relationship' ) {
-			if ( !self::validEntityRef( $claim['object'] ?? null ) || array_key_exists( 'value', $claim ) ) {
+			if ( !self::validEntityRef( $claim['object'] ?? null, $schemaVersion ) || array_key_exists( 'value', $claim ) ) {
 				throw new RuntimeException( 'A relationship claim has invalid semantic fields.' );
 			}
 		} elseif ( !self::nonEmptyString( $claim['value'] ?? null )
@@ -424,7 +441,7 @@ class ClaimDocument {
 		$seenEvidenceIds = [];
 		$hasPageOnlyEvidence = false;
 		foreach ( $claim['evidence'] as $evidence ) {
-			self::validateEvidence( $evidence, $metadata, $rawPages, $sourcePages );
+			self::validateEvidence( $evidence, $schemaVersion, $metadata, $rawPages, $sourcePages );
 			if ( isset( $seenEvidenceIds[$evidence['evidence_id']] ) ) {
 				throw new RuntimeException( 'A claim contains duplicate evidence identities.' );
 			}
@@ -439,11 +456,12 @@ class ClaimDocument {
 
 	/**
 	 * @param mixed $evidence
+	 * @param string $schemaVersion
 	 * @param array<string,mixed> $metadata
 	 * @param array<string,array<string,mixed>> $rawPages
 	 * @param array<string,array<string,mixed>> $sourcePages
 	 */
-	private static function validateEvidence( $evidence, array $metadata, array $rawPages, array $sourcePages ) {
+	private static function validateEvidence( $evidence, string $schemaVersion, array $metadata, array $rawPages, array $sourcePages ) {
 		if ( !is_array( $evidence ) ) {
 			throw new RuntimeException( 'Claim evidence is not an object.' );
 		}
@@ -452,15 +470,18 @@ class ClaimDocument {
 			'extraction_method', 'extractor_version', 'location_type', 'location',
 			'source_offset_start', 'source_offset_end', 'supporting_span', 'span_hash'
 		] );
+		$allowedMethods = $schemaVersion === '2.0' ? [ 'rules', 'ai', 'hybrid' ] : [ 'rules', 'ai' ];
+		$methodMatch = $schemaVersion === '2.0' || $evidence['extraction_method'] === $metadata['extraction_method'];
+		$versionMatch = $schemaVersion === '2.0' || $evidence['extractor_version'] === $metadata['extractor_version'];
 		if ( !self::isHash( $evidence['evidence_id'] ?? null )
 			|| !self::positiveInt( $evidence['page_id'] ?? null )
 			|| !self::positiveInt( $evidence['revision_id'] ?? null )
 			|| !self::isHash( $evidence['content_hash'] ?? null )
 			|| !self::nonEmptyString( $evidence['page_title'] ?? null )
-			|| !in_array( $evidence['extraction_method'] ?? null, [ 'rules', 'ai' ], true )
-			|| $evidence['extraction_method'] !== $metadata['extraction_method']
+			|| !in_array( $evidence['extraction_method'] ?? null, $allowedMethods, true )
+			|| !$methodMatch
 			|| !self::nonEmptyString( $evidence['extractor_version'] ?? null )
-			|| $evidence['extractor_version'] !== $metadata['extractor_version']
+			|| !$versionMatch
 			|| !in_array( $evidence['location_type'] ?? null, [ 'source_span', 'page_title', 'page' ], true )
 		) {
 			throw new RuntimeException( 'Claim evidence is missing required schema fields.' );
@@ -587,11 +608,26 @@ class ClaimDocument {
 	}
 
 	/** @param mixed $value */
-	private static function validEntityRef( $value ) {
-		return is_array( $value )
-			&& in_array( $value['type'] ?? null, [ 'Crop', 'Variety', 'Pest' ], true )
-			&& self::nonEmptyString( $value['id'] ?? null )
-			&& count( $value ) === 2;
+	private static function validEntityRef( $value, string $schemaVersion = '1.0' ) {
+		$allowedTypes = $schemaVersion === '2.0'
+			? [ 'Crop', 'Variety', 'Pest', 'Region' ]
+			: [ 'Crop', 'Variety', 'Pest' ];
+		if ( !is_array( $value )
+			|| !in_array( $value['type'] ?? null, $allowedTypes, true )
+			|| !self::nonEmptyString( $value['id'] ?? null )
+		) {
+			return false;
+		}
+		if ( $schemaVersion === '1.0' ) {
+			return count( $value ) === 2;
+		}
+		$allowedKeys = [ 'type', 'id', 'label' ];
+		foreach ( array_keys( $value ) as $k ) {
+			if ( !in_array( $k, $allowedKeys, true ) ) {
+				return false;
+			}
+		}
+		return !array_key_exists( 'label', $value ) || self::nonEmptyString( $value['label'] );
 	}
 
 	/** @param array<string,mixed> $value */

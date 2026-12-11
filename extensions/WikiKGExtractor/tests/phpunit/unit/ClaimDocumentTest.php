@@ -236,7 +236,7 @@ class ClaimDocumentTest extends MediaWikiUnitTestCase {
 			ClaimDocument::load( $this->claimsPath(), $this->rawPath() );
 			$this->fail( 'More than 500 claims should be rejected.' );
 		} catch ( RuntimeException $exception ) {
-			$this->assertStringContainsString( 'schema version 1.0', $exception->getMessage() );
+			$this->assertStringContainsString( 'supported schema version', $exception->getMessage() );
 		}
 
 		[ $claims, $raw ] = self::validArtifacts();

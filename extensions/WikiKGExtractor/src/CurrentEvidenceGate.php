@@ -39,9 +39,27 @@ final class CurrentEvidenceGate {
 	 * @return array{status:string,claims:array}
 	 */
 	public function authorize( Authority $authority, array $candidates, ?string $expectedWatermark = null ): array {
+		return $this->authorizeForAudience( $authority, $candidates, $expectedWatermark, 'reviewer' );
+	}
+
+	/**
+	 * Resolve bounded projected identities for either 'reviewer' (wikikgextractor-review)
+	 * or 'reader' (wikikgextractor-view).
+	 *
+	 * @param array<int,array{snapshot_id:string,snapshot_hash:string,review_version:int}> $candidates
+	 * @return array{status:string,claims:array}
+	 */
+	public function authorizeForAudience(
+		Authority $authority,
+		array $candidates,
+		?string $expectedWatermark = null,
+		string $audience = 'reviewer'
+	): array {
 		$this->failureReason = 'authorization_refused';
-		if ( !$authority->getUser()->isRegistered()
-			|| !$authority->isAllowed( 'wikikgextractor-review' ) || !array_is_list( $candidates )
+		$requiredRight = $this->rightForAudience( $audience );
+		if ( $requiredRight === null
+			|| !$authority->getUser()->isRegistered()
+			|| !$authority->isAllowed( $requiredRight ) || !array_is_list( $candidates )
 			|| count( $candidates ) > 100
 		) {
 			return $this->failure();
@@ -117,9 +135,26 @@ final class CurrentEvidenceGate {
 	 * @return array{status:string,text:array}
 	 */
 	public function authorizeText( Authority $authority, array $candidates ): array {
+		return $this->authorizeTextForAudience( $authority, $candidates, 'reviewer' );
+	}
+
+	/**
+	 * Reader-aware text authorization checking wikikgextractor-view ('reader')
+	 * or wikikgextractor-review ('reviewer').
+	 *
+	 * @param array<int,array{page_id:int,revision_id:int,content_hash:string}> $candidates
+	 * @return array{status:string,text:array}
+	 */
+	public function authorizeTextForAudience(
+		Authority $authority,
+		array $candidates,
+		string $audience = 'reviewer'
+	): array {
 		$this->failureReason = 'authorization_refused';
-		if ( !$authority->getUser()->isRegistered()
-			|| !$authority->isAllowed( 'wikikgextractor-review' ) || !array_is_list( $candidates )
+		$requiredRight = $this->rightForAudience( $audience );
+		if ( $requiredRight === null
+			|| !$authority->getUser()->isRegistered()
+			|| !$authority->isAllowed( $requiredRight ) || !array_is_list( $candidates )
 			|| count( $candidates ) > 100
 		) {
 			return $this->textFailure();
@@ -326,6 +361,14 @@ final class CurrentEvidenceGate {
 
 	private function encode( array $value ): string {
 		return json_encode( $value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR );
+	}
+
+	private function rightForAudience( string $audience ): ?string {
+		return match ( $audience ) {
+			'reviewer' => 'wikikgextractor-review',
+			'reader' => 'wikikgextractor-view',
+			default => null,
+		};
 	}
 
 	private function failure(): array {

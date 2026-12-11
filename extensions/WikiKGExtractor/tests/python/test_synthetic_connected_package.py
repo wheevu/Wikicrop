@@ -23,6 +23,33 @@ VERIFY_SPEC.loader.exec_module(verification)
 
 
 class ConnectedPackageTests(unittest.TestCase):
+    def test_browser_accepts_owned_http_relay_but_rejects_unsafe_records(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / "wiki").mkdir(mode=0o700)
+            (root / "connected").mkdir(mode=0o700)
+            record = root / "wiki" / "relay-123.json"
+            record.write_text(json.dumps({"pid": 123, "container_id": "b" * 64,
+                                          "url": "http://127.0.0.1:8787/w/"}))
+            record.chmod(0o600)
+            cli = Path("/tools/node_modules/@playwright/test/cli.js")
+            with patch.object(verification, "owned_containers", return_value=("a" * 64, "b" * 64)), \
+                    patch.object(verification.subprocess, "run", return_value=SimpleNamespace(
+                        returncode=0, stdout=b"passed")) as execute:
+                verification._run_browser(root, PACKAGE, "valid", cli)
+                execute.assert_called_once()
+                for url in ("https://127.0.0.1:8787/w/", "http://example.com/w/",
+                            "http://127.0.0.1:8787/", "http://127.0.0.1:8787/w/?x=1",
+                            "http://127.0.0.1:8787/w/#fragment", "http://u:p@127.0.0.1:8787/w/"):
+                    record.write_text(json.dumps({"pid": 123, "container_id": "b" * 64, "url": url}))
+                    with self.subTest(url=url), self.assertRaisesRegex(ValueError, "owned_relay_record_invalid"):
+                        verification._run_browser(root, PACKAGE, "invalid", cli)
+                record.write_text(json.dumps({"pid": 123, "container_id": "c" * 64,
+                                              "url": "http://127.0.0.1:8787/w/"}))
+                with self.assertRaisesRegex(ValueError, "owned_relay_record_invalid"):
+                    verification._run_browser(root, PACKAGE, "foreign", cli)
+                execute.assert_called_once()
+
     def test_invalid_subnets_are_refused_before_root_or_docker_access(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory).resolve()
@@ -141,6 +168,16 @@ class ConnectedPackageTests(unittest.TestCase):
                 raise AssertionError(command)
             with patch.object(verification.subprocess, "check_output", side_effect=docker):
                 self.assertEqual(verification.owned_containers(root), ids)
+                containers[ids[0]][0]["Mounts"][0]["Source"] = "/host_mnt" + str(marker)
+                with patch.object(verification.sys, "platform", "darwin"):
+                    self.assertEqual(verification.owned_containers(root), ids)
+                with patch.object(verification.sys, "platform", "linux"):
+                    with self.assertRaisesRegex(ValueError, "foreign_mount"):
+                        verification.owned_containers(root)
+                containers[ids[0]][0]["Mounts"][0]["Source"] = "/host_mnt" + str(root / "foreign-marker")
+                with patch.object(verification.sys, "platform", "darwin"):
+                    with self.assertRaisesRegex(ValueError, "foreign_mount"):
+                        verification.owned_containers(root)
                 containers[ids[0]][0]["Mounts"][0]["Source"] = str(root / "foreign-marker")
                 with self.assertRaisesRegex(ValueError, "foreign_mount"):
                     verification.owned_containers(root)

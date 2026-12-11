@@ -1,84 +1,55 @@
-# Connected synthetic questions
+# Connected synthetic question demo
 
-This demonstration connects a disposable MediaWiki installation, a reviewed Neo4j projection and the existing structured-question interpreter.
-It is a reviewer-only engineering demonstration using invented sources and simulated fixture decisions.
-It does not call a model, the external `/ask` backend or `/ingest`.
-It does not approve agricultural claims or establish scientific accuracy.
-The original thesis brief remains binding.
+This demo shows questions answered from a small, invented knowledge graph inside a disposable MediaWiki site.
+It connects MediaWiki, Neo4j, and the existing question interpreter.
 
-## What is connected
+**This is an engineering demo, not the finished WikiCrop assistant.**
+Its articles and review decisions are simulated.
+It does not call an LLM, `/ask`, or `/ingest`, and it does not prove agricultural accuracy.
+The original thesis requirements still apply.
 
-```text
-invented MediaWiki articles
-  → frozen-worker output and separately identified direct claim-store fixtures
-  → simulated fixture decisions
-  → current eligible export
-  → actual Neo4j generation
-  → bounded graph read and existing query interpretation
-  → fresh MediaWiki authorization
-  → evidence and refusal reasons inside the synthetic wiki
-```
+For Windows, use the [WSL2 setup guide](knowledge-graph-windows-demo.md).
+That path has not been tested on Windows.
 
-MediaWiki remains authoritative for source revisions, visibility, permissions and append-only decisions.
-The graph reader reconstructs claims from Neo4j and checks their generation, canonical payload and completeness against the selected export.
-The export is a binding check, not a fallback data source when the graph is unavailable.
-The interpreter's existing units, interval handling, qualifiers, conflicts and relationship rules are unchanged.
-Neo4j access uses fixed parameterized reads rather than caller-supplied Cypher.
-The existing claim and evidence limits remain in force.
+## What you can show
 
-The source pages, claim IDs, graph generation and current review versions can be inspected together.
-A missing relationship is insufficient evidence, not proof that the corresponding agricultural statement is false.
-An uncertain range is not replaced by a midpoint.
-No generated prose is presented as a supported answer.
+Sign in as a reviewer and open `Special:WikiKGSyntheticQuestions`.
+Choose one of the prepared questions to see evidence, source revisions, and any reasons the answer is blocked.
+The form works without JavaScript.
 
-## Page and audience
+Useful examples:
 
-`Special:WikiKGSyntheticQuestions` is disabled by default.
-Enabling its config flag is insufficient on its own: the page also requires the guarded synthetic runtime, the exact disposable SQLite database and owner-private fixture files.
-A registered user with the existing reviewer right must sign in.
-The server takes the actor from the current request authority, never a posted actor name.
-Questions come from a bounded server-owned catalog.
-The browser cannot choose source paths, a graph server, arbitrary query JSON or Cypher.
+- **Supported question.** A variety meets a duration condition and has the requested parent and pest-resistance relationships.
+- **Uncertain range.** 95-105 days cannot be treated as entirely below 100 days.
+- **Wrong root.** The system must not combine relationships from two different varieties into one answer.
+- **Missing relationship.** Missing evidence does not mean the agricultural statement is false.
 
-Select an example and run it to inspect its eligible witnesses, diagnostic claims, original qualifiers and source-revision links.
-Blocked and incomplete results remain visibly different from supported evidence.
-The form and source links work without JavaScript.
-The production chatbot configuration remains unchanged.
+Only an account with the reviewer right can use this page.
+The page is disabled by default and also requires the guarded synthetic runtime, the disposable SQLite database, and private fixture files.
+It uses the signed-in account, not a submitted actor name.
+Users choose from a fixed catalog; they cannot supply their own graph server, paths, query JSON, or Cypher.
 
-## Reproducible package
+## Run on a POSIX system
 
-The maintained entry point is `extensions/WikiKGExtractor/demo/synthetic/questions/run.py`.
-Its setup, start, serve, verify and stop actions require explicit synthetic-only acknowledgement.
-Use a fresh owner-only root outside the checkout and document root, plus the existing pinned metadata manifest.
-Never point it at a production database or a general private-data directory.
+Use Docker with Compose v2, Python 3.10 or newer, and Node/npm.
+Run as a normal user, not root.
+The first build needs internet access.
 
-Setup reuses the existing synthetic wiki installation and frozen-worker workflow.
-The additional direct claim-store fixtures have distinct provenance and are not attributed to the frozen extractor.
-The declarative fixture defines 37 direct claims across 12 invented articles, separate from the frozen workflow's nine claims.
-The combined 46 evidence entries fit the existing 50-entry authorization limit.
-Their expected outcomes are written independently in `demo/synthetic/questions/scenarios.json`.
-The package records source identities, graph identity, question outcomes and software versions without computing scientific scores.
+Before running, prepare:
 
-Runtime networking is internal, with the wiki sharing the graph's network namespace.
-Bolt remains loopback-only and no database port is published.
-Browser access uses the owned host-loopback relay.
-Passwords stay in private files or the deliberately selected graph process environment, never in command arguments or browser configuration.
-Build preparation may need network access for pinned public dependencies.
+- A **new** absolute demo root outside the checkout and web document root, under a private directory.
+- The existing pinned corpus metadata file in a user-owned `0700` directory, with file mode `0600`.
+  Keep this file private and do not substitute another corpus or held-out page text.
+- A free loopback port from 1024 to 65535.
 
-When Docker's automatic subnet pools are exhausted, select a checked, non-overlapping private IPv4 `/24` at setup.
-The maintained lifecycle persists that choice and reuses it.
-It does not delete earlier networks or alter daemon settings.
-
-Use the maintained commands rather than combining the site's base Compose file with this stack.
-Set `WIKIKG_HTTP_PORT` before setup; the connected lifecycle persists that port for later actions.
+From the repository root, replace the placeholders and run:
 
 ```sh
 umask 077
 DEMO=extensions/WikiKGExtractor/demo/synthetic/questions/run.py
-ROOT='<new absolute path under an owner-only parent>'
-METADATA='<existing absolute path to the pinned corpus metadata>'
-PLAYWRIGHT='<absolute path to @playwright/test/cli.js version 1.63.0>'
-export WIKIKG_HTTP_PORT='<unused loopback port between 1024 and 65535>'
+ROOT='<new absolute path under a private directory>'
+METADATA='<absolute path to pinned metadata>'
+export WIKIKG_HTTP_PORT='<free loopback port>'
 
 python3 -B "$DEMO" setup --private-root "$ROOT" \
   --corpus-manifest "$METADATA" --synthetic-only
@@ -86,57 +57,82 @@ python3 -B "$DEMO" start --private-root "$ROOT" --synthetic-only
 python3 -B "$DEMO" serve --private-root "$ROOT" --synthetic-only
 ```
 
-The relay stays in the foreground.
-Use its recorded loopback URL to sign in as `Synthetic reviewer`, reading the password from `$ROOT/wiki/reviewer-password` without copying it into shell history.
-Open `Special:WikiKGSyntheticQuestions` in that wiki.
-For an explicit subnet, add `--subnet '<unused private IPv4 /24>'` to setup only after checking Docker networks and host routes.
+The relay stays in the foreground and prints a local URL.
+Open it, sign in as `Synthetic reviewer`, and read the password from `$ROOT/wiki/reviewer-password`.
+Do not put the password in command arguments or shell history.
+Then open `Special:WikiKGSyntheticQuestions`.
 
-From another terminal, verification runs the mutating cases and stops the owned wiki and graph.
-Stop the foreground relay afterward with Ctrl-C.
+If Docker's automatic network pools are exhausted, do not delete existing networks or change Docker settings.
+Check Docker networks and host routes, then add `--subnet '<unused private IPv4 /24>'` to the setup command.
+The runner saves that choice for later actions.
+
+## Stop the demo
+
+Press Ctrl-C to stop the foreground relay.
+From another terminal in the repository root, use the same root:
 
 ```sh
-python3 -B "$DEMO" verify --private-root "$ROOT" \
-  --playwright-cli "$PLAYWRIGHT" --synthetic-only
-# Require exit 0 AND status=passed and cleanup=passed in this installed file:
-# "$ROOT/connected/final-report.json"
-
-# To stop a demonstration without verification:
+DEMO=extensions/WikiKGExtractor/demo/synthetic/questions/run.py
+ROOT='<the same absolute demo root>'
 python3 -B "$DEMO" stop --private-root "$ROOT" --synthetic-only
 ```
 
-Install the pinned browser runner and its browser before starting the isolated runtime.
-The explicit CLI path lets this worktree reuse a compatible installation without downloading dependencies during verification.
-Runtime databases, graph files, credentials, attempts and browser evidence remain outside the checkout and are not removed by stop.
+Stopping does not erase the databases, graph volumes, exports, credentials, or logs.
+If stop refuses, do not bypass its ownership checks or stop unrelated services.
 
-## Verification scenarios
+## Verify separately
 
-The static cases cover a supported duration/parentage/resistance conjunction, wrong-root joins, cross-crop equal names, unresolved parentage, an interval crossing the threshold, missing applicability, opposing claims and a missing required relationship.
-State and dependency cases cover an incomplete binding, rejection while the old graph still contains a claim, a changed source revision, permission loss during a question and graph unavailability.
-Each case must assert its expected status and relevant claim identities, not merely agree with another run of the interpreter.
+The verifier changes synthetic review or source state and stops the wiki and graph.
+**Do not run it on the root reserved for a demo.**
+Set up, start, and serve a separate fresh root first.
 
-Verification uses actual MediaWiki PHP, Neo4j and browser requests.
-It must not substitute an allow-all authorizer, a canned backend reply, an injected page or a fulfilled application response.
-Read routing in the Neo4j driver is not a database security role.
-The implementation's fixed reads do not establish that the graph account lacks write privileges.
+Install `@playwright/test` version 1.63.0 and its browser before starting that runtime.
+In a second terminal, use the new root and the absolute path to its `cli.js`:
 
-Some verification steps intentionally change synthetic review or source state.
-They may invalidate the original bound export and make the page refuse later questions.
-That is an expected safety result, not a reason to bypass the gate.
-A later verification stage uses a new export and generation where required, without reactivating a retired export.
-Use a new root for a clean demonstration after the mutating verification run.
+```sh
+DEMO=extensions/WikiKGExtractor/demo/synthetic/questions/run.py
+ROOT='<separate verification root>'
+PLAYWRIGHT='<absolute path to @playwright/test/cli.js>'
+python3 -B "$DEMO" verify --private-root "$ROOT" \
+  --playwright-cli "$PLAYWRIGHT" --synthetic-only
+```
 
-Stop owned services without erasing their databases, graph volumes, exports or failed attempts.
-Accept a completed run only when its exit status and installed result both indicate success.
+Require exit code 0 **and** `status=passed` and `cleanup=passed` in `$ROOT/connected/final-report.json`.
+Stop the foreground relay with Ctrl-C afterward.
+Keep the output files; do not reset or reuse the modified root for a clean demo.
 
-## Scope limits
+The scenarios cover supported evidence, wrong roots, cross-crop names, unresolved relationships, uncertain ranges, missing scope, conflicting claims, and missing relationships.
+They also cover incomplete exports, rejected claims, changed sources, lost permission, and an unavailable graph.
+Verification uses real MediaWiki, Neo4j, and browser requests; it must not replace them with a mock authorizer or canned response.
 
-This package does not open held-out or alias article text, record real claim decisions, load real development claims into Neo4j, start Phase C or demonstrate the external assistant backend.
-It does not implement ordinary-reader graph authorization, a free-form natural-language parser, production migrations or deployment.
-Human approval and independently checked references remain prerequisites for agricultural and scientific claims.
-The command's existing reviewer-only question contract is documented in the [offline question guide](knowledge-graph-offline-question.md).
-Earlier lab checks remain separately dated in the [hardening guide](knowledge-graph-engineering-hardening.md).
+## How the demo is isolated
 
-## Execution record
+The fixture has 37 directly stored claims across 12 invented articles, plus nine claims from the frozen workflow.
+The direct claims are separate and are not attributed to the extractor.
+The 46 evidence entries stay below the existing 50-entry authorization limit.
+Expected results are in `demo/synthetic/questions/scenarios.json`.
 
-Implementation and fresh-runtime verification are in progress.
-No completed connected-demo runtime or independent approval is claimed here.
+MediaWiki remains the authority for source revisions, visibility, permissions, and review decisions.
+Neo4j stores a projection; the reader checks the selected export against the graph and rechecks MediaWiki authorization.
+It does not fall back to the export when Neo4j is unavailable.
+The graph is read using fixed parameterized queries, not user-supplied Cypher.
+Read routing is not a database security role and does not prove the graph account has no write access.
+
+The containers use an internal network and do not publish a database port.
+Browser access is through a host-loopback relay.
+Passwords stay in private files or the graph process environment.
+The Docker `receipt-state` volume holds receipts because host-file sharing can lack the required locking behavior.
+The demo does not change the production chatbot configuration.
+
+## What has been checked
+
+On 2026-10-27, a fresh macOS synthetic runtime returned the supported example in a browser and refused a signed-out visitor.
+The supported, numeric-uncertainty, and split-root scenarios also matched their expected results through the command path.
+The complete connected-demo verification did not finish, and there is no independent approval for it.
+
+This demo does not open held-out or alias article text, record real claim decisions, load real development claims into Neo4j, start Phase C, or demonstrate the external assistant backend.
+It does not implement ordinary-reader graph authorization, free-form questions, production migrations, or deployment.
+Human approval and independent references remain necessary for agricultural and scientific claims.
+
+For the underlying question contract, see the [offline question guide](knowledge-graph-offline-question.md).
+Earlier checks are recorded in the [hardening guide](knowledge-graph-engineering-hardening.md).

@@ -312,6 +312,41 @@ class SpecialWikiKGReviewIntegrationTest extends SpecialPageTestBase {
 	}
 
 	/** @param array<string,string> $fields */
+	public function testSecondReviewControlsRequestAndClearTheFlag(): void {
+		$fixture = $this->createSnapshot( 'second-review-ui' );
+		$sysop = $this->getTestSysop();
+
+		[ $html ] = $this->executeSpecialPage(
+			$fixture['snapshot_id'], null, 'vi', $sysop->getAuthority()
+		);
+		$this->assertStringContainsString( 'value="second-review-request"', $html );
+		$this->assertStringContainsString( 'value="second-review-clear"', $html );
+
+		[ $requested ] = $this->postDecision( $fixture['snapshot_id'], $sysop, [
+			'action' => 'second-review-request',
+			'reason' => 'Second reader please.',
+			'expected_version' => '0',
+		] );
+		$review = $this->store->getReview( $fixture['snapshot_id'] );
+		$this->assertSame( 'pending', $review['latest_review']['status'] );
+		$this->assertSame( 1, $review['latest_review']['version'] );
+		$this->assertSame(
+			'Second reader please.',
+			$review['latest_review']['flags']['second_review']['reason']
+		);
+		$this->assertStringContainsString( 'Đã yêu cầu duyệt lại.', $requested );
+
+		[ $cleared ] = $this->postDecision( $fixture['snapshot_id'], $sysop, [
+			'action' => 'second-review-clear',
+			'reason' => 'Handled in person.',
+			'expected_version' => '1',
+		] );
+		$review = $this->store->getReview( $fixture['snapshot_id'] );
+		$this->assertSame( 2, $review['latest_review']['version'] );
+		$this->assertNull( $review['latest_review']['flags'] );
+		$this->assertStringContainsString( 'Đã xóa cờ duyệt lại.', $cleared );
+	}
+
 	private function postDecision(
 		string $snapshotId,
 		$testUser,

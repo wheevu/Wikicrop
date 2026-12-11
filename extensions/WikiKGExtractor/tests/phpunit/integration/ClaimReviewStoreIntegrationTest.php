@@ -2,6 +2,7 @@
 
 namespace MediaWiki\Extension\WikiKGExtractor\Tests\Integration;
 
+use InvalidArgumentException;
 use MediaWiki\Extension\WikiKGExtractor\ClaimReviewStore;
 use MediaWikiIntegrationTestCase;
 
@@ -183,6 +184,130 @@ class ClaimReviewStoreIntegrationTest extends MediaWikiIntegrationTestCase {
 				->fetchRow();
 			$this->assertSame( 0, (int)$row->row_count, "$tableName should roll back." );
 		}
+	}
+
+
+	public function testSecondReviewRequestKeepsApprovedStatusAndSetsFlag(): void {
+		$claim = $this->parentClaim(
+			'parent-a', 'snapshot-parent-a', 900101, 101, 'Lúa OM5451', 'Jasmine 85'
+		);
+		$ids = $this->store->importVerified(
+			$this->document( [ $claim ], [ $this->sourcePage( 900101, 101, 'Lúa OM5451' ) ] )
+		);
+		$snapshot = $ids[0];
+		$this->assertNotNull( $this->store->recordDecision( $snapshot, 7, 'approved', 'Checked.', 0 ) );
+
+		$event = $this->store->requestSecondReview( $snapshot, 8, 'Second reader requested.', 1 );
+
+		$this->assertNotNull( $event );
+		$this->assertSame( 2, $event['version'] );
+		$this->assertSame( 'approved', $event['status'] );
+		$this->assertSame( 8, $event['flags']['second_review']['requested_by'] );
+		$review = $this->store->getReview( $snapshot );
+		$this->assertSame( 'approved', $review['latest_review']['status'] );
+		$this->assertSame(
+			'Second reader requested.',
+			$review['latest_review']['flags']['second_review']['reason']
+		);
+	}
+
+	public function testClearSecondReviewRequiresAFlagAndClearsIt(): void {
+		$claim = $this->parentClaim(
+			'parent-b', 'snapshot-parent-b', 900102, 102, 'Lúa OM5451', 'Jasmine 85'
+		);
+		$ids = $this->store->importVerified(
+			$this->document( [ $claim ], [ $this->sourcePage( 900102, 102, 'Lúa OM5451' ) ] )
+		);
+		$snapshot = $ids[0];
+
+		$this->assertNull( $this->store->clearSecondReview( $snapshot, 8, 'Nothing to clear.', 0 ) );
+
+		$request = $this->store->requestSecondReview( $snapshot, 8, 'Needs review.', 0 );
+		$this->assertNotNull( $request );
+		$this->assertSame( 1, $request['version'] );
+		$this->assertSame( 'pending', $request['status'] );
+
+		$clear = $this->store->clearSecondReview( $snapshot, 9, 'Cleared.', 1 );
+		$this->assertNotNull( $clear );
+		$this->assertSame( 2, $clear['version'] );
+		$this->assertSame( 'pending', $clear['status'] );
+		$this->assertNull( $clear['flags'] );
+		$this->assertNull( $this->store->getReview( $snapshot )['latest_review']['flags'] );
+	}
+
+	public function testUnresolvedParentCannotBeApproved(): void {
+		$claim = $this->parentClaim(
+			'parent-unresolved', 'snapshot-parent-unresolved',
+			900103, 103, 'Lúa OM5451', 'Chưa rõ'
+		);
+		$ids = $this->store->importVerified(
+			$this->document( [ $claim ], [ $this->sourcePage( 900103, 103, 'Lúa OM5451' ) ] )
+		);
+		$snapshot = $ids[0];
+
+		try {
+			$this->store->recordDecision( $snapshot, 7, 'approved', 'Checked.', 0 );
+			$this->fail( 'unresolved parent approval should be blocked' );
+		} catch ( InvalidArgumentException $exception ) {
+			$this->assertStringContainsString( 'unresolved', $exception->getMessage() );
+		}
+		$review = $this->store->getReview( $snapshot );
+		$this->assertSame( 'pending', $review['latest_review']['status'] );
+		$this->assertSame( 0, $review['latest_review']['version'] );
+	}
+
+	public function testConcreteParentCanBeApproved(): void {
+		$claim = $this->parentClaim(
+			'parent-c', 'snapshot-parent-c', 900104, 104, 'Lúa OM5451', 'OM2490'
+		);
+		$ids = $this->store->importVerified(
+			$this->document( [ $claim ], [ $this->sourcePage( 900104, 104, 'Lúa OM5451' ) ] )
+		);
+		$this->assertNotNull(
+			$this->store->recordDecision( $ids[0], 7, 'approved', 'Checked.', 0 )
+		);
+		$this->assertSame( 'approved', $this->store->getReview( $ids[0] )['latest_review']['status'] );
+	}
+
+
+	private function parentClaim(
+		string $semanticKey,
+		string $snapshotKey,
+		int $pageId,
+		int $revisionId,
+		string $title,
+		string $objectId
+	): array {
+		$page = $this->sourcePage( $pageId, $revisionId, $title );
+		$span = 'Evidence: parent claim at revision ' . $revisionId . '.';
+		return [
+			'claim_id' => hash( 'sha256', 'semantic:' . $semanticKey ),
+			'snapshot_id' => hash( 'sha256', 'snapshot:' . $snapshotKey ),
+			'claim_type' => 'relationship',
+			'subject' => [ 'type' => 'Variety', 'id' => 'OM5451' ],
+			'predicate' => 'CROSSBRED_FROM',
+			'object' => [ 'type' => 'Variety', 'id' => $objectId ],
+			'qualifiers' => [],
+			'evidence' => [ [
+				'evidence_id' => hash(
+					'sha256',
+					'evidence:' . $pageId . ':' . $revisionId . ':' . $page['content_hash'] . ':' . $span
+				),
+				'page_id' => $page['page_id'],
+				'revision_id' => $page['revision_id'],
+				'content_hash' => $page['content_hash'],
+				'page_title' => $page['title'],
+				'extraction_method' => 'rules',
+				'extractor_version' => '2.3.1',
+				'location_type' => 'source_span',
+				'source_offset_start' => 0,
+				'source_offset_end' => strlen( $span ),
+				'supporting_span' => $span,
+				'span_hash' => hash( 'sha256', $span ),
+			] ],
+			'traceability_complete' => true,
+			'review' => [ 'status' => 'pending' ],
+		];
 	}
 
 	private function claim(

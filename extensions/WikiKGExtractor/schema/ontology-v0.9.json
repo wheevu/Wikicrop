@@ -1,0 +1,44 @@
+{
+  "$schema": "https://wikicrop.local/schema/ontology-freeze.v1.schema.json",
+  "schema_version": "wikikg.ontology-freeze.v1",
+  "ontology_version": "0.9",
+  "frozen_for": "week-11 defense scope, four allowlisted pages, reviewer-only demo",
+  "frozen_at": "2026-11-16",
+  "authority": "docs/knowledge-graph-final-product-spec.md sections 2.2, 5.1, 5.2, 5.3, 5.5",
+  "document": "docs/knowledge-graph-ontology-v0.9.md",
+  "supervisor_acknowledgement": null,
+  "entity_classes": ["Crop", "Variety", "Pest"],
+  "relationships": [
+    {"predicate": "HAS_VARIETY", "subject": "Crop", "object": "Variety", "qualifiers": []},
+    {"predicate": "CROSSBRED_FROM", "subject": "Variety", "object": "Variety", "qualifiers": ["role"]},
+    {"predicate": "RESISTANT_TO", "subject": "Variety", "object": "Pest", "qualifiers": ["severity"]},
+    {"predicate": "SUSCEPTIBLE_TO", "subject": "Variety", "object": "Pest", "qualifiers": ["severity"]},
+    {"predicate": "AFFECTED_BY", "subject": "Crop", "object": "Pest", "qualifiers": []}
+  ],
+  "properties": [
+    {"predicate": "growth_duration", "unit": "days", "kind": "numeric"},
+    {"predicate": "plant_height", "unit": "cm", "kind": "numeric"},
+    {"predicate": "yield_amount", "unit": "t/ha", "kind": "numeric"},
+    {"predicate": "crossbred_from", "unit": "text", "kind": "display"}
+  ],
+  "filterable_properties": ["growth_duration", "plant_height", "yield_amount"],
+  "query_only_aliases": {
+    "relationships": {
+      "HAS_PARENT": "CROSSBRED_FROM",
+      "PARENT_OF": "CROSSBRED_FROM"
+    },
+    "properties": {
+      "height": "plant_height",
+      "maturity": "growth_duration",
+      "duration": "growth_duration",
+      "yield": "yield_amount"
+    },
+    "legacy_relationship_requires_resolved": true
+  },
+  "deferred": {
+    "entity_classes": ["Region"],
+    "relationships": ["EVOLVED_FROM", "BELONGS_TO", "REQUIRES_TREATMENT", "GROWN_IN"],
+    "properties": ["grain_quality", "salt_tolerance", "drought_tolerance"],
+    "supervisor_predicates": ["CO_XUAT_XU_TU", "THUOC_HO", "DIEU_TRI_BANG", "AP_DUNG_KY_THUAT", "CAN_KY_THUAT", "THICH_HOP_THOI_VU", "CO_MAT_DO_TRONG", "YEU_CAU_PHAN_BON", "YEU_CAU_NUOC", "PHU_HOP_PH_DAT"]
+  }
+}

@@ -76,6 +76,7 @@ CREATE TABLE /*_*/wikikg_review_event (
   wikikg_status BLOB NOT NULL,
   wikikg_reason BLOB NOT NULL,
   wikikg_timestamp BLOB NOT NULL,
+  wikikg_flags BLOB DEFAULT NULL,
   PRIMARY KEY(
     wikikg_snapshot_id, wikikg_version
   )
@@ -84,3 +85,63 @@ CREATE TABLE /*_*/wikikg_review_event (
 CREATE INDEX wikikg_review_reviewer_timestamp ON /*_*/wikikg_review_event (
   wikikg_reviewer_id, wikikg_timestamp
 );
+
+
+CREATE TABLE /*_*/wikikg_entity (
+  wikikg_entity_id VARCHAR(128) NOT NULL,
+  wikikg_entity_type VARCHAR(16) NOT NULL,
+  wikikg_canonical_label BLOB NOT NULL,
+  wikikg_crop_id VARCHAR(128) DEFAULT NULL,
+  wikikg_status VARCHAR(16) NOT NULL,
+  wikikg_created BLOB NOT NULL,
+  wikikg_updated BLOB NOT NULL,
+  PRIMARY KEY(wikikg_entity_id)
+);
+
+CREATE INDEX wikikg_entity_type_status ON /*_*/wikikg_entity (
+  wikikg_entity_type, wikikg_status
+);
+
+
+CREATE TABLE /*_*/wikikg_entity_alias (
+  wikikg_alias_id CHAR(64) NOT NULL,
+  wikikg_entity_id VARCHAR(128) NOT NULL,
+  wikikg_alias BLOB NOT NULL,
+  wikikg_alias_source VARCHAR(32) NOT NULL,
+  wikikg_status VARCHAR(16) NOT NULL,
+  wikikg_reviewer_id INTEGER UNSIGNED DEFAULT NULL,
+  wikikg_timestamp BLOB NOT NULL,
+  PRIMARY KEY(wikikg_alias_id)
+);
+
+CREATE INDEX wikikg_entity_alias_entity ON /*_*/wikikg_entity_alias (wikikg_entity_id, wikikg_status);
+
+
+CREATE TABLE /*_*/wikikg_release (
+  wikikg_release_id CHAR(64) NOT NULL,
+  wikikg_snapshot_count INTEGER UNSIGNED NOT NULL,
+  wikikg_source_watermark CHAR(64) NOT NULL,
+  wikikg_entity_watermark INTEGER UNSIGNED NOT NULL,
+  wikikg_claim_count INTEGER UNSIGNED NOT NULL,
+  wikikg_manifest BLOB NOT NULL,
+  wikikg_created_by INTEGER UNSIGNED NOT NULL,
+  wikikg_created BLOB NOT NULL,
+  wikikg_status VARCHAR(16) NOT NULL,
+  PRIMARY KEY(wikikg_release_id)
+);
+
+CREATE INDEX wikikg_release_status_created ON /*_*/wikikg_release (wikikg_status, wikikg_created);
+
+
+CREATE TABLE /*_*/wikikg_release_claim (
+  wikikg_release_id CHAR(64) NOT NULL,
+  wikikg_snapshot_id CHAR(64) NOT NULL,
+  wikikg_snapshot_hash CHAR(64) NOT NULL,
+  wikikg_claim_id CHAR(64) NOT NULL,
+  wikikg_review_version INTEGER UNSIGNED NOT NULL,
+  PRIMARY KEY(
+    wikikg_release_id, wikikg_snapshot_id
+  )
+);
+
+CREATE INDEX wikikg_release_claim_snapshot ON /*_*/wikikg_release_claim (wikikg_snapshot_id);

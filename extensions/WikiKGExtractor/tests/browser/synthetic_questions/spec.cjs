@@ -95,6 +95,26 @@ test( 'reviewer gets supported compound result with exact evidence handles', asy
 		expect( actualRevisions.has( revision ), 'expected source revision ' + revision ).toBeTruthy();
 	}
 	expect( actualRevisions ).toEqual( expectedRevisions );
+	const details = result.locator( 'details.wikikg-question-details' ).first();
+	await expect( details.locator( 'summary' ) ).toHaveText( 'Source details' );
+	await expect( details ).not.toHaveAttribute( 'open', '' );
+	await details.locator( 'summary' ).click();
+	await expect( details ).toHaveAttribute( 'open', '' );
+	await expect( details.locator( 'dt', { hasText: /^snapshot_id$/ } ) ).toBeVisible();
+	await expect( details.locator( 'dd' ).filter( { hasText: /^[a-f0-9]{64}$/ } ).first() ).toBeVisible();
+	await page.screenshot( { path: test.info().outputPath( 'canonical-source-details.png' ), fullPage: true } );
+	await details.locator( 'summary' ).click();
+	await expect( details ).not.toHaveAttribute( 'open', '' );
+} );
+
+test( 'development page cannot use the synthetic runtime', async ( { page, context } ) => {
+	test.skip( phase !== 'pre-source' );
+	await localOnly( context );
+	await login( page );
+	await page.goto( '/w/index.php?title=Special:WikiKGDevelopmentQuestions' );
+	await expect( page.locator( '[data-wikikg-question-status="unavailable"]' ) ).toBeVisible();
+	await expect( page.locator( '[data-wikikg-claim]' ) ).toHaveCount( 0 );
+	await expect( page.getByRole( 'button', { name: 'Run question', exact: true } ) ).toHaveCount( 0 );
 } );
 
 test( 'the labelled question form submits by keyboard and without JavaScript', async ( { browser } ) => {
@@ -106,7 +126,7 @@ test( 'the labelled question form submits by keyboard and without JavaScript', a
 		const page = await context.newPage();
 		await login( page );
 		await page.goto( '/w/index.php?title=Special:WikiKGSyntheticQuestions' );
-		await expect( page.locator( 'form' ) ).toBeVisible();
+		await expect( page.locator( 'form.wikikg-question-form' ) ).toBeVisible();
 		expect( await page.evaluate( () => document.documentElement.scrollWidth ) ).toBeLessThanOrEqual( 390 );
 		const select = page.getByLabel( 'Example question' );
 		await select.selectOption( 'supported-compound' );
@@ -124,7 +144,7 @@ test( 'unknown selector and invalid CSRF token disclose no evidence', async ( { 
 	await localOnly( context );
 	await login( page );
 	await page.goto( '/w/index.php?title=Special:WikiKGSyntheticQuestions' );
-	const form = page.locator( 'form' );
+	const form = page.locator( 'form.wikikg-question-form' );
 	const action = await form.getAttribute( 'action' ) || page.url();
 	const token = await form.locator( 'input[name="wpEditToken"]' ).inputValue();
 	const unknown = await context.request.post( action, { form: { question: 'not-in-catalog', wpEditToken: token } } );
@@ -142,7 +162,7 @@ test( 'uncertain numeric and opposing evidence remain diagnostics, not a positiv
 	await localOnly( context );
 	await login( page );
 	for ( const [ id, diagnostic ] of [
-		[ 'numeric-uncertain', /uncertain|numeric/i ],
+		[ 'numeric-uncertain', 'The reported range crosses the requested threshold.' ],
 		[ 'opposing-claims', /oppos|conflict|susceptible/i ]
 	] ) {
 		await page.goto( '/w/index.php?title=Special:WikiKGSyntheticQuestions' );
